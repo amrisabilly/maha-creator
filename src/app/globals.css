@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+/* PRD §10.1 — five values, no more. `signal` is reserved for buying-power
+   indicators and destructive actions. Nothing else gets to be coloured. */
+:root {
+  --paper:  #FBFAF8;
+  --ink:    #17161A;
+  --muted:  #6E6B76;
+  --line:   #E6E3DE;
+  --signal: #7A2E4E;
+  --raised: #FFFFFF;   /* the one tonal step: input and header fills */
+}
+
+/* Dark mode inverts paper/ink and lifts signal's lightness at the same hue. */
+:root[data-theme="dark"] {
+  --paper:  #17161A;
+  --ink:    #F4F2EF;
+  --muted:  #9A96A2;
+  --line:   #2C2A31;
+  --signal: #C4718F;
+  --raised: #1E1D22;
+}
+
+@theme inline {
+  --color-paper:  var(--paper);
+  --color-ink:    var(--ink);
+  --color-muted:  var(--muted);
+  --color-line:   var(--line);
+  --color-signal: var(--signal);
+  --color-raised: var(--raised);
+  --font-sans: var(--font-inter);
+
+  /* 12 / 14 / 16 / 20 / 28 — no display sizes, this app has no marketing surface */
+  --text-xs:   0.75rem;
+  --text-sm:   0.875rem;
+  --text-base: 1rem;
+  --text-lg:   1.25rem;
+  --text-xl:   1.75rem;
+}
+
+html { color-scheme: light dark; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: var(--text-sm);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numbers in columns must line up. */
+.tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* Motion only where it confirms a state change (PRD §10.1). */
+@media (prefers-reduced-motion: no-preference) {
+  .flash { animation: flash 600ms ease-out; }
+}
+@keyframes flash {
+  from { background-color: color-mix(in oklab, var(--signal) 12%, transparent); }
+  to   { background-color: transparent; }
+}
+
+/* Focus is visible but quiet. */
+:where(a, button, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 1px;
+}
+
+/* Text-like fields only — checkboxes and radios keep their intrinsic size. */
+input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 0.375rem 0.5rem;
+  width: 100%;
+}
+input::placeholder { color: var(--muted); }
+input[type="checkbox"] { accent-color: var(--signal); }

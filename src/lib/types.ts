@@ -1,0 +1,109 @@
+export type Band = "core" | "strong" | "moderate" | "light" | "dormant";
+export type AgeBand = "<20" | "20-23" | "24-27" | "28-34" | "35+";
+
+export const BANDS: Band[] = ["core", "strong", "moderate", "light", "dormant"];
+export const AGE_BANDS: AgeBand[] = ["<20", "20-23", "24-27", "28-34", "35+"];
+
+export const BAND_LABEL: Record<Band, string> = {
+  core: "Core", strong: "Strong", moderate: "Moderate", light: "Light", dormant: "Dormant",
+};
+
+export const SEGMENTS = [
+  "first_timer", "returner", "loyalist", "multi_brand", "early_bird", "last_minute",
+  "top_tier", "upgrader", "lapsed", "reachable_wa", "reachable_email",
+] as const;
+export type Segment = (typeof SEGMENTS)[number];
+
+export const SEGMENT_LABEL: Record<Segment, string> = {
+  first_timer: "First timer", returner: "Returner", loyalist: "Loyalist",
+  multi_brand: "Multi-brand", early_bird: "Early bird", last_minute: "Last minute",
+  top_tier: "Top tier", upgrader: "Upgrader", lapsed: "Lapsed",
+  reachable_wa: "Reachable on WhatsApp", reachable_email: "Reachable by email",
+};
+
+export const BRAND_LABEL: Record<string, string> = {
+  carnaval_of_screams: "Carnaval of Screams",
+  get_real: "Get Real",
+  combat_series: "Combat series",
+};
+
+export type Person = {
+  id: string;
+  full_name: string;
+  phone_e164: string;
+  email: string | null;
+  dob: string | null;
+  gender: "M" | "F" | null;
+  province_code: string | null;
+  province_name: string | null;
+  regency_code: string | null;
+  regency_name: string | null;
+  demographics_source: "nik" | "manual" | "undecodable";
+  wa_opt_in: boolean;
+  email_opt_in: boolean;
+  needs_review: boolean;
+  age: number | null;
+  age_band: AgeBand | null;
+  order_count: number;
+  event_count: number;
+  brand_count: number;
+  brands: string[];
+  first_order_at: string | null;
+  last_order_at: string | null;
+  last_seen_at: string | null;
+  avg_price_idr: number | null;
+  total_price_idr: number;
+  median_lead_days: number | null;
+  score: number | null;
+  band: Band | null;
+  components: {
+    monetary_pct: number | null;
+    tier_pct: number;
+    frequency_pct: number;
+    recency_decay: number;
+    lead_pct: number;
+  };
+  segments: Record<Segment, boolean>;
+};
+
+export type EventRow = {
+  id: string; brand: string; name: string; edition: string | null;
+  event_date: string; city: string | null;
+};
+
+export type TierRow = {
+  id: string; event_id: string; raw_label: string; display_name: string;
+  price_idr: number | null; rank: number | null;
+};
+
+export type OrderRow = {
+  id: string; artatix_order_id: string; person_id: string; event_id: string;
+  purchased_at: string; channel: string | null; status: string; lead_days?: number;
+};
+
+export type TicketRow = {
+  ticket_code: string; order_id: string; tier_id: string | null;
+  session_id: string | null; merch_size: string | null;
+};
+
+export type Template = {
+  id: string; channel: "wa" | "email"; name: string;
+  category?: "marketing" | "utility"; meta_template_id?: string;
+  meta_status?: string; language?: string; body: string; subject?: string;
+};
+
+/** Composable audience definition. Every field narrows; empty means "no constraint". */
+export type Filters = {
+  q?: string;
+  ageBands?: AgeBand[];
+  genders?: ("M" | "F")[];
+  provinces?: string[];
+  /** Attended at least one event of these brands. */
+  brands?: string[];
+  /** Never attended any event of these brands — this is the cross-promo lever. */
+  excludeBrands?: string[];
+  segments?: Segment[];
+  bands?: Band[];
+  /** Hard channel filter. Consent is enforced here, not in the UI. */
+  reachable?: "wa" | "email" | null;
+};

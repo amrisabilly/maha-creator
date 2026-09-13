@@ -1,0 +1,143 @@
+// The single read path for every screen.
+//
+// With a database configured it queries the views from
+// supabase/migrations/0003_views.sql. Without one it serves the generated demo
+// dataset, so the UI is reviewable before the project is provisioned.
+import fixtures from "./fixtures.json" with { type: "json" };
+import { createClient } from "./supabase/server.ts";
+import { hasDatabase } from "./supabase/config.ts";
+import type {
+  EventRow, OrderRow, Person, Template, TicketRow, TierRow,
+} from "./types.ts";
+
+export const isDemo = !hasDatabase;
+
+type Fixtures = {
+  generated_at: string;
+  events: EventRow[];
+  tiers: (TierRow & { tier_total: number })[];
+  people: Person[];
+  orders: OrderRow[];
+  tickets: TicketRow[];
+  templates: Template[];
+};
+
+const demo = fixtures as unknown as Fixtures;
+
+export async function getPeople(): Promise<Person[]> {
+  const db = await createClient();
+  if (!db) return demo.people;
+
+  // people_enriched carries age/age_band/region names; the other two are joined
+  // on person_id. All three are security_invoker views, so RLS still applies.
+  const [people, segments, scores] = await Promise.all([
+    db.from("people_enriched").select("*"),
+    db.from("person_segments").select("*"),
+    db.from("buying_power_banded").select("*"),
+  ]);
+  if (people.error) throw people.error;
+
+  const segById = new Map((segments.data ?? []).map((s) => [s.person_id, s]));
+  const bpById = new Map((scores.data ?? []).map((s) => [s.person_id, s]));
+
+  return (people.data ?? []).map((p) => {
+    const s = segById.get(p.id) ?? {};
+    const bp = bpById.get(p.id) ?? {};
+    return {
+      ...p,
+      brands: s.brands ?? [],
+      score: bp.score ?? null,
+      band: bp.band ?? null,
+      components: {
+        monetary_pct: bp.monetary_pct ?? null,
+        tier_pct: bp.tier_pct ?? 0,
+        frequency_pct: bp.frequency_pct ?? 0,
+        recency_decay: bp.recency_decay ?? 0,
+        lead_pct: bp.lead_pct ?? 0,
+      },
+      segments: s,
+    } as Person;
+  });
+}
+
+export async function getPerson(id: string) {
+  const people = await getPeople();
+  const person = people.find((p) => p.id === id) ?? null;
+  if (!person) return null;
+
+  const [events, tiers, orders, tickets] = await Promise.all([
+    getEvents(), getTiers(), getOrders(), getTickets(),
+  ]);
+  const mine = orders.filter((o) => o.person_id === id)
+    .sort((a, b) => Date.parse(b.purchased_at) - Date.parse(a.purchased_at));
+
+  const history = mine.map((o) => {
+    const ts = tickets.filter((t) => t.order_id === o.id);
+    const tier = tiers.find((t) => t.id === ts[0]?.tier_id) ?? null;
+    return {
+      order: o,
+      event: events.find((e) => e.id === o.event_id) ?? null,
+      tier,
+      quantity: ts.length,
+    };
+  });
+
+  return { person, history };
+}
+
+export async function getEvents(): Promise<EventRow[]> {
+  const db = await createClient();
+  if (!db) return demo.events;
+  const { data, error } = await db.from("events").select("*").order("event_date", { ascending: false });
+  if (error) throw error;
+  return data as EventRow[];
+}
+
+export async function getTiers(): Promise<TierRow[]> {
+  const db = await createClient();
+  if (!db) return demo.tiers;
+  const { data, error } = await db.from("ticket_tiers").select("*").order("rank");
+  if (error) throw error;
+  return data as TierRow[];
+}
+
+export async function getOrders(): Promise<OrderRow[]> {
+  const db = await createClient();
+  if (!db) return demo.orders;
+  const { data, error } = await db.from("orders").select("*");
+  if (error) throw error;
+  return data as OrderRow[];
+}
+
+export async function getTickets(): Promise<TicketRow[]> {
+  const db = await createClient();
+  if (!db) return demo.tickets;
+  const { data, error } = await db.from("tickets").select("*");
+  if (error) throw error;
+  return data as TicketRow[];
+}
+
+export async function getTemplates(): Promise<Template[]> {
+  const db = await createClient();
+  if (!db) return demo.templates;
+  const { data, error } = await db.from("campaign_templates").select("*");
+  if (error) throw error;
+  return data as Template[];
+}
+
+/**
+ * Buying power is meaningless until every tier of every event with orders has a
+ * price (PRD §8.3). The score UI blocks on this.
+ */
+export async function getPricingStatus() {
+  const [tiers, orders] = await Promise.all([getTiers(), getOrders()]);
+  const soldEvents = new Set(orders.map((o) => o.event_id));
+  const relevant = tiers.filter((t) => soldEvents.has(t.event_id));
+  const priced = relevant.filter((t) => t.price_idr != null).length;
+  return {
+    tiers_total: relevant.length,
+    tiers_priced: priced,
+    tiers_unpriced: relevant.length - priced,
+    complete: relevant.length > 0 && priced === relevant.length,
+  };
+}

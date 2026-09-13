@@ -1,0 +1,43 @@
+import { NextResponse } from "next/server";
+import { planFromRequest } from "@/lib/import-request";
+import { applyPlan } from "@/lib/apply";
+import { createClient } from "@/lib/supabase/server";
+
+export const runtime = "nodejs";
+
+export async function POST(req: Request) {
+  try {
+    const db = await createClient();
+    if (!db) {
+      return NextResponse.json({
+        error: "No database is connected, so there is nowhere to import to. " +
+               "Apply supabase/migrations and set NEXT_PUBLIC_SUPABASE_URL first.",
+      }, { status: 409 });
+    }
+
+    const { data: auth } = await db.auth.getUser();
+    if (!auth.user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+
+    const url = new URL(req.url);
+    const eventId = url.searchParams.get("eventId");
+    if (!eventId) return NextResponse.json({ error: "Pick an event first" }, { status: 400 });
+
+    const { filename, parsed, plan } = await planFromRequest(req);
+    const result = await applyPlan(db, plan, {
+      eventId,
+      filename,
+      sessionName: parsed.preamble.sessionName,
+      exportChannel: parsed.preamble.channel,
+      exportStatus: parsed.preamble.status,
+      importedBy: auth.user.id,
+    });
+
+    return NextResponse.json({
+      ...result,
+      errors: plan.errors,
+      demographics_failures: plan.demographics_failures,
+    });
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+  }
+}
