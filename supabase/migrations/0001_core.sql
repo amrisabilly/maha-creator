@@ -1,8 +1,9 @@
 -- Maha Creators CRM — core schema
 -- PRD §5.1, with the orders/tickets split (see 'orders' comment below).
 
-create extension if not exists pgcrypto;
-create extension if not exists pg_trgm;   -- fuzzy name matching in identity resolution
+-- Supabase keeps extensions out of public, in their own schema.
+create extension if not exists pgcrypto with schema extensions;
+create extension if not exists pg_trgm with schema extensions;   -- fuzzy name matching
 
 -- ---------------------------------------------------------------- roles
 
@@ -19,7 +20,8 @@ create or replace function app_role() returns text
 as $$ select role from profiles where id = auth.uid() $$;
 
 create or replace function is_staff() returns boolean
-  language sql stable as $$ select app_role() in ('admin','operator') $$;
+  language sql stable set search_path = public, pg_temp
+as $$ select app_role() in ('admin','operator') $$;
 
 -- ---------------------------------------------------------------- reference
 
@@ -88,7 +90,7 @@ create table people (
 
 -- Age is deliberately NOT stored — see people_enriched in 0003 (PRD §5.2).
 
-create index people_name_trgm on people using gin (full_name gin_trgm_ops);
+create index people_name_trgm on people using gin (full_name extensions.gin_trgm_ops);
 create index people_email on people (lower(email));
 
 -- Immutable consent log (PRD §11). Current state lives on people; this is the record.

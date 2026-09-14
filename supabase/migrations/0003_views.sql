@@ -170,6 +170,12 @@ alter view person_segments   set (security_invoker = true);
 alter view pricing_status    set (security_invoker = true);
 alter view buying_power_banded set (security_invoker = true);
 
--- A materialized view cannot carry RLS, so it is not exposed through the API.
--- It holds no personal data (person_id + numbers) and is read via joins only.
-revoke all on buying_power from anon, authenticated;
+-- A materialized view cannot carry RLS. It holds no personal data — only
+-- person_id and numbers — but anonymous callers still get nothing. Signed-in
+-- users need SELECT because buying_power_banded runs as the caller.
+revoke all on buying_power from anon, public;
+grant select on buying_power to authenticated;
+
+-- Only signed-in staff flows refresh the score; the public key must not.
+revoke execute on function refresh_buying_power() from public, anon;
+grant execute on function refresh_buying_power() to authenticated;

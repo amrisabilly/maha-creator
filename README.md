@@ -29,16 +29,21 @@ npm run verify:import -- <file.xlsx>   # parse a real export, print aggregates o
 
 ## Connecting the database
 
-1. Create a Supabase project.
-2. Apply `supabase/migrations/` in order (`0001` → `0004`), via the dashboard
-   SQL editor, the Supabase CLI, or the MCP `apply_migration` tool.
-3. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-4. Sign in. New accounts are created as `viewer` and must be promoted to
-   `operator` or `admin` by an admin (`profiles.role`).
+Connected to the Supabase project **MAHA CREATORS CRM** (`ap-southeast-1`).
+All migrations in `supabase/migrations/` (`0001` → `0005`) are applied.
 
-The demo fixtures then stop being used — `src/lib/data.ts` switches to the
-views automatically. Delete `scripts/make-fixtures.mjs` and
-`src/lib/fixtures.json` once you no longer need the offline mode.
+For a fresh environment:
+
+1. Apply `supabase/migrations/` in order.
+2. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the
+   publishable key).
+3. In Supabase → Authentication → URL configuration, add every site origin
+   (`http://localhost:3000`, the Vercel URL) so sign-in links return to the app.
+4. Sign in. New accounts are created as `viewer`; an admin promotes them:
+   `update profiles set role = 'admin' where email = '…';`
+
+With a database configured the demo fixtures are no longer used, and every
+page requires sign-in (`src/proxy.ts` — Next 16's name for middleware).
 
 ---
 

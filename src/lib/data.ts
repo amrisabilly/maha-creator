@@ -24,23 +24,41 @@ type Fixtures = {
 
 const demo = fixtures as unknown as Fixtures;
 
+type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>;
+
+/**
+ * Supabase returns at most 1000 rows per request and truncates silently, so
+ * every unbounded read pages through with a stable order.
+ */
+async function selectAll<T>(db: Db, table: string, orderBy: string): Promise<T[]> {
+  const PAGE = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from(table).select("*")
+      .order(orderBy).range(from, from + PAGE - 1);
+    if (error) throw error;
+    out.push(...(data as T[]));
+    if (data.length < PAGE) return out;
+  }
+}
+
 export async function getPeople(): Promise<Person[]> {
   const db = await createClient();
   if (!db) return demo.people;
 
   // people_enriched carries age/age_band/region names; the other two are joined
   // on person_id. All three are security_invoker views, so RLS still applies.
+  type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const [people, segments, scores] = await Promise.all([
-    db.from("people_enriched").select("*"),
-    db.from("person_segments").select("*"),
-    db.from("buying_power_banded").select("*"),
+    selectAll<Row>(db, "people_enriched", "id"),
+    selectAll<Row>(db, "person_segments", "person_id"),
+    selectAll<Row>(db, "buying_power_banded", "person_id"),
   ]);
-  if (people.error) throw people.error;
 
-  const segById = new Map((segments.data ?? []).map((s) => [s.person_id, s]));
-  const bpById = new Map((scores.data ?? []).map((s) => [s.person_id, s]));
+  const segById = new Map(segments.map((s) => [s.person_id, s]));
+  const bpById = new Map(scores.map((s) => [s.person_id, s]));
 
-  return (people.data ?? []).map((p) => {
+  return people.map((p) => {
     const s = segById.get(p.id) ?? {};
     const bp = bpById.get(p.id) ?? {};
     return {
@@ -104,17 +122,13 @@ export async function getTiers(): Promise<TierRow[]> {
 export async function getOrders(): Promise<OrderRow[]> {
   const db = await createClient();
   if (!db) return demo.orders;
-  const { data, error } = await db.from("orders").select("*");
-  if (error) throw error;
-  return data as OrderRow[];
+  return selectAll<OrderRow>(db, "orders", "id");
 }
 
 export async function getTickets(): Promise<TicketRow[]> {
   const db = await createClient();
   if (!db) return demo.tickets;
-  const { data, error } = await db.from("tickets").select("*");
-  if (error) throw error;
-  return data as TicketRow[];
+  return selectAll<TicketRow>(db, "tickets", "ticket_code");
 }
 
 export async function getTemplates(): Promise<Template[]> {

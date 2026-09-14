@@ -6,6 +6,24 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { mergePerson, type ImportPlan } from "./import.ts";
 
+/** .in() lookups go in the URL; chunk them so a large export cannot overflow it. */
+const CHUNK = 150;
+function chunks<T>(xs: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += CHUNK) out.push(xs.slice(i, i + CHUNK));
+  return out;
+}
+
+async function selectIn(db: SupabaseClient, table: string, cols: string, col: string, values: string[]) {
+  const rows: Record<string, unknown>[] = [];
+  for (const part of chunks(values)) {
+    const { data, error } = await db.from(table).select(cols).in(col, part);
+    if (error) throw error;
+    rows.push(...((data ?? []) as unknown as Record<string, unknown>[]));
+  }
+  return rows;
+}
+
 export type ApplyOptions = {
   eventId: string;
   filename: string;
@@ -52,15 +70,15 @@ export async function applyPlan(
   const phones = plan.people.map((p) => p.phone_e164);
   const hashes = plan.people.map((p) => p.nik_hash).filter((h): h is string => !!h);
 
-  const { data: byPhone } = await db.from("people").select("*").in("phone_e164", phones);
-  const { data: byHash } = hashes.length
-    ? await db.from("people").select("*").in("nik_hash", hashes)
-    : { data: [] };
+  const byPhone = await selectIn(db, "people", "*", "phone_e164", phones);
+  const byHash = await selectIn(db, "people", "*", "nik_hash", hashes);
 
   type Existing = Record<string, unknown> & { id: string; phone_e164: string; nik_hash: string | null };
-  const existingByPhone = new Map<string, Existing>((byPhone ?? []).map((p) => [p.phone_e164, p as Existing]));
+  const existingByPhone = new Map<string, Existing>(
+    byPhone.map((p) => [p.phone_e164 as string, p as Existing]),
+  );
   const existingByHash = new Map<string, Existing>(
-    (byHash ?? []).filter((p) => p.nik_hash).map((p) => [p.nik_hash as string, p as Existing]),
+    byHash.filter((p) => p.nik_hash).map((p) => [p.nik_hash as string, p as Existing]),
   );
 
   const personId = new Map<string, string>();   // phone -> person id
@@ -88,44 +106,8 @@ export async function applyPlan(
     }
   }
 
-  // ---- orders
-  if (plan.orders.length) {
-    const { error } = await db.from("orders").upsert(
-      plan.orders.map((o) => ({
-        artatix_order_id: o.artatix_order_id,
-        person_id: personId.get(o.phone_e164)!,
-        event_id: opts.eventId,
-        purchased_at: o.purchased_at,
-        channel: o.channel,
-        status: o.status,
-      })),
-      { onConflict: "artatix_order_id", ignoreDuplicates: true },
-    );
-    if (error) throw error;
-  }
-
-  const { data: orderRows } = await db
-    .from("orders")
-    .select("id, artatix_order_id")
-    .in("artatix_order_id", plan.orders.map((o) => o.artatix_order_id));
-  const orderId = new Map((orderRows ?? []).map((o) => [o.artatix_order_id, o.id]));
-
-  // ---- tickets
-  if (plan.tickets.length) {
-    const { error } = await db.from("tickets").upsert(
-      plan.tickets.map((t) => ({
-        ticket_code: t.ticket_code,
-        order_id: orderId.get(t.artatix_order_id)!,
-        tier_id: t.tier_raw_label ? tierId.get(t.tier_raw_label) ?? null : null,
-        session_id: t.session_name ? sessionId.get(t.session_name) ?? null : null,
-        merch_size: t.merch_size,
-      })),
-      { onConflict: "ticket_code", ignoreDuplicates: true },
-    );
-    if (error) throw error;
-  }
-
-  // ---- batch record. `errors` holds row numbers and reasons, never a NIK.
+  // ---- batch record, written before the orders so each order can point at it.
+  // `errors` holds row numbers and reasons, never a NIK.
   const { data: batch, error: batchError } = await db.from("import_batches").insert({
     filename: opts.filename,
     event_id: opts.eventId,
@@ -143,6 +125,42 @@ export async function applyPlan(
     imported_by: opts.importedBy ?? null,
   }).select("id").single();
   if (batchError) throw batchError;
+
+  // ---- orders
+  if (plan.orders.length) {
+    const { error } = await db.from("orders").upsert(
+      plan.orders.map((o) => ({
+        artatix_order_id: o.artatix_order_id,
+        person_id: personId.get(o.phone_e164)!,
+        event_id: opts.eventId,
+        purchased_at: o.purchased_at,
+        channel: o.channel,
+        status: o.status,
+        import_batch_id: batch.id,
+      })),
+      { onConflict: "artatix_order_id", ignoreDuplicates: true },
+    );
+    if (error) throw error;
+  }
+
+  const orderRows = await selectIn(db, "orders", "id, artatix_order_id",
+    "artatix_order_id", plan.orders.map((o) => o.artatix_order_id));
+  const orderId = new Map(orderRows.map((o) => [o.artatix_order_id as string, o.id as string]));
+
+  // ---- tickets
+  if (plan.tickets.length) {
+    const { error } = await db.from("tickets").upsert(
+      plan.tickets.map((t) => ({
+        ticket_code: t.ticket_code,
+        order_id: orderId.get(t.artatix_order_id)!,
+        tier_id: t.tier_raw_label ? tierId.get(t.tier_raw_label) ?? null : null,
+        session_id: t.session_name ? sessionId.get(t.session_name) ?? null : null,
+        merch_size: t.merch_size,
+      })),
+      { onConflict: "ticket_code", ignoreDuplicates: true },
+    );
+    if (error) throw error;
+  }
 
   await db.rpc("refresh_buying_power");
 
