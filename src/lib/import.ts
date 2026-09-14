@@ -19,6 +19,8 @@ export type PlannedPerson = {
   regency_code: string | null;
   nik_hash: string | null;
   demographics_source: "nik" | "undecodable";
+  /** Two different NIKs shared this phone — kept as one person, flagged for a human. */
+  needs_review: boolean;
 };
 
 export type PlannedOrder = {
@@ -102,6 +104,7 @@ export function planImport(parsed: ParsedFile, salt: string, now = new Date()): 
       regency_code: null,
       nik_hash: null,
       demographics_source: "undecodable",
+      needs_review: false,
     };
 
     if (row.idType === "KTP" && row.idNumber) {
@@ -179,22 +182,73 @@ export function planImport(parsed: ParsedFile, salt: string, now = new Date()): 
 /** Prefers the version that actually decoded, so one bad row cannot blank a person. */
 function preferRicher(a: PlannedPerson, b: PlannedPerson): PlannedPerson {
   const winner = a.demographics_source === "nik" ? a : b.demographics_source === "nik" ? b : a;
-  return { ...winner, email: winner.email ?? a.email ?? b.email };
+  const sharedPhone = !!a.nik_hash && !!b.nik_hash && a.nik_hash !== b.nik_hash;
+  return {
+    ...winner,
+    email: winner.email ?? a.email ?? b.email,
+    needs_review: a.needs_review || b.needs_review || sharedPhone,
+  };
 }
 
+export type ExistingPerson = {
+  id: string;
+  phone_e164: string;
+  full_name: string;
+  email: string | null;
+  nik_hash: string | null;
+  demographics_source: string | null;
+};
+
 /**
- * Fill-nulls-only merge (PRD §6): imported data never overwrites an existing
- * non-null field, so manual corrections by staff survive re-imports.
- * last_seen_at is the one field that always advances.
+ * What an imported row changes on a person it matched (PRD §6, amended: the NIK
+ * is the identity, and a newer purchase refreshes contact details).
+ *
+ * - `isNewer`: this row's purchase is at least as recent as anything already on
+ *   file for the person. Only then do name, email and phone move forward — so
+ *   importing a 2024 file after a 2025 one can't roll contact details back.
+ *   Older rows only fill gaps.
+ * - `phoneTaken`: the row's phone already belongs to someone else; keep ours.
+ * - `conflict`: matched only by phone, but the row carries a *different* NIK —
+ *   two people sharing a number. Attach the purchase, touch nothing, flag it.
+ *
+ * Demographics come from the NIK, so they're only ever filled in, and never
+ * over a manual correction. last_seen_at is set by the caller.
  */
-export function mergePerson<T extends Record<string, unknown>>(
-  existing: T,
-  incoming: Partial<T>,
-): Partial<T> {
+export function personPatch(
+  existing: ExistingPerson,
+  incoming: PlannedPerson,
+  opts: { isNewer: boolean; phoneTaken: boolean; conflict: boolean },
+): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(incoming)) {
-    if (v === null || v === undefined) continue;
-    if (existing[k] === null || existing[k] === undefined) patch[k] = v;
+
+  if (opts.conflict) {
+    patch.needs_review = true;
+    return patch;
   }
-  return patch as Partial<T>;
+
+  if (!existing.nik_hash && incoming.nik_hash) patch.nik_hash = incoming.nik_hash;
+
+  const canTakeDemographics = existing.demographics_source !== "manual"
+    && existing.demographics_source !== "nik"
+    && incoming.demographics_source === "nik";
+  if (canTakeDemographics) {
+    patch.dob = incoming.dob;
+    patch.gender = incoming.gender;
+    patch.province_code = incoming.province_code;
+    patch.regency_code = incoming.regency_code;
+    patch.demographics_source = "nik";
+  }
+
+  if (opts.isNewer) {
+    if (incoming.full_name && incoming.full_name !== existing.full_name) patch.full_name = incoming.full_name;
+    if (incoming.email && incoming.email !== existing.email) patch.email = incoming.email;
+    if (incoming.phone_e164 !== existing.phone_e164 && !opts.phoneTaken) {
+      patch.phone_e164 = incoming.phone_e164;
+    }
+  } else if (!existing.email && incoming.email) {
+    patch.email = incoming.email;
+  }
+
+  if (incoming.needs_review) patch.needs_review = true;
+  return patch;
 }

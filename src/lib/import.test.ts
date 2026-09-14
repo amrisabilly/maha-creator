@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planImport, mergePerson } from "./import.ts";
+import { planImport, personPatch, type ExistingPerson, type PlannedPerson } from "./import.ts";
 import type { ParsedFile } from "./artatix/parse.ts";
 
 const NOW = new Date("2026-09-12T00:00:00Z");
@@ -122,9 +122,66 @@ test("planning the same file twice produces an identical plan", () => {
   assert.deepEqual(a, b);
 });
 
-test("mergePerson fills nulls and never overwrites staff corrections", () => {
-  const existing: Record<string, string | null> =
-    { full_name: "Corrected Name", dob: null, gender: "F", email: null };
-  const patch = mergePerson(existing, { full_name: "Budi", dob: "2004-02-15", gender: "M", email: "x@y.z" });
-  assert.deepEqual(patch, { dob: "2004-02-15", email: "x@y.z" });
+test("two different NIKs on one phone in a file become one person, flagged", () => {
+  const p = planImport(file([
+    { phoneRaw: "6288220047866", idNumber: "3404021502040001", ticketCode: "t1", orderId: "o1" },
+    { phoneRaw: "6288220047866", idNumber: "3404025502040001", ticketCode: "t2", orderId: "o2" },
+  ]), SALT, NOW);
+  assert.equal(p.people.length, 1);
+  assert.equal(p.people[0].needs_review, true);
+});
+
+const existing = (over: Partial<ExistingPerson> = {}): ExistingPerson => ({
+  id: "p1", phone_e164: "+628111", full_name: "Budi", email: "old@x.id",
+  nik_hash: "h1", demographics_source: "nik", ...over,
+});
+const incoming = (over: Partial<PlannedPerson> = {}): PlannedPerson => ({
+  phone_e164: "+628222", email: "new@x.id", full_name: "Budi Santoso",
+  dob: "2004-02-15", gender: "M", province_code: "34", regency_code: "3404",
+  nik_hash: "h1", demographics_source: "nik", needs_review: false, ...over,
+});
+const opts = { isNewer: true, phoneTaken: false, conflict: false };
+
+test("a newer purchase refreshes name, email and phone", () => {
+  assert.deepEqual(personPatch(existing(), incoming(), opts), {
+    full_name: "Budi Santoso", email: "new@x.id", phone_e164: "+628222",
+  });
+});
+
+test("an older purchase only fills gaps — it can't roll contact details back", () => {
+  assert.deepEqual(personPatch(existing(), incoming(), { ...opts, isNewer: false }), {});
+  assert.deepEqual(
+    personPatch(existing({ email: null }), incoming(), { ...opts, isNewer: false }),
+    { email: "new@x.id" },
+  );
+});
+
+test("keeps the phone when the new one already belongs to someone else", () => {
+  const patch = personPatch(existing(), incoming(), { ...opts, phoneTaken: true });
+  assert.equal(patch.phone_e164, undefined);
+  assert.equal(patch.full_name, "Budi Santoso");
+});
+
+test("adopts the NIK and its demographics when the person had none", () => {
+  const patch = personPatch(
+    existing({ nik_hash: null, demographics_source: "undecodable" }),
+    incoming(), { ...opts, isNewer: false },
+  );
+  assert.deepEqual(patch, {
+    nik_hash: "h1", dob: "2004-02-15", gender: "M",
+    province_code: "34", regency_code: "3404", demographics_source: "nik",
+  });
+});
+
+test("never overwrites manually corrected demographics", () => {
+  const patch = personPatch(existing({ demographics_source: "manual" }), incoming(), opts);
+  assert.equal(patch.demographics_source, undefined);
+  assert.equal(patch.dob, undefined);
+});
+
+test("a phone shared by a different NIK attaches the purchase but changes nothing", () => {
+  assert.deepEqual(
+    personPatch(existing({ nik_hash: "other" }), incoming(), { ...opts, conflict: true }),
+    { needs_review: true },
+  );
 });

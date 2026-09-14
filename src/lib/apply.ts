@@ -4,7 +4,7 @@
 // on artatix_order_id (unique) and tickets on ticket_code (primary key), both
 // inserted with ignoreDuplicates, so applying the same plan twice is a no-op.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { mergePerson, type ImportPlan } from "./import.ts";
+import { personPatch, type ExistingPerson, type ImportPlan } from "./import.ts";
 import { friendlyDbError } from "./db-error.ts";
 import { chunk } from "./chunk.ts";
 
@@ -72,44 +72,87 @@ async function applyPlanInner(
   const tierId = new Map((tierRows ?? []).map((t) => [t.raw_label, t.id]));
   const sessionId = new Map((sessionRows ?? []).map((s) => [s.name, s.id]));
 
-  // ---- identity resolution (PRD §6): phone first, then the NIK hash.
+  // ---- identity resolution (PRD §6, amended): the NIK first, then the phone.
+  // Duplicates merge instead of colliding, and a newer purchase refreshes the
+  // person's contact details.
   const phones = plan.people.map((p) => p.phone_e164);
   const hashes = plan.people.map((p) => p.nik_hash).filter((h): h is string => !!h);
 
-  const byPhone = await selectIn(db, "people", "*", "phone_e164", phones);
-  const byHash = await selectIn(db, "people", "*", "nik_hash", hashes);
+  // Live maps, updated after every write — so two rows in the same file with
+  // one NIK (or one phone) resolve to one person instead of inserting twice.
+  const byPhone = new Map<string, ExistingPerson>();
+  const byHash = new Map<string, ExistingPerson>();
+  for (const row of [
+    ...await selectIn(db, "people", "*", "phone_e164", phones),
+    ...await selectIn(db, "people", "*", "nik_hash", hashes),
+  ]) {
+    const person = row as unknown as ExistingPerson;
+    byPhone.set(person.phone_e164, person);
+    if (person.nik_hash) byHash.set(person.nik_hash, person);
+  }
 
-  type Existing = Record<string, unknown> & { id: string; phone_e164: string; nik_hash: string | null };
-  const existingByPhone = new Map<string, Existing>(
-    byPhone.map((p) => [p.phone_e164 as string, p as Existing]),
-  );
-  const existingByHash = new Map<string, Existing>(
-    byHash.filter((p) => p.nik_hash).map((p) => [p.nik_hash as string, p as Existing]),
-  );
+  // Most recent purchase per person already on file, and per row in this file:
+  // contact details only move forward in purchase time, not import order.
+  const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0) || 0;
+  const latestOnFile = new Map<string, number>();
+  for (const row of await selectIn(db, "orders", "person_id, purchased_at", "person_id",
+    [...new Set([...byPhone.values()].map((p) => p.id))])) {
+    const id = row.person_id as string;
+    latestOnFile.set(id, Math.max(latestOnFile.get(id) ?? 0, time(row.purchased_at as string)));
+  }
+  const latestInFile = new Map<string, number>();
+  for (const o of plan.orders) {
+    latestInFile.set(o.phone_e164, Math.max(latestInFile.get(o.phone_e164) ?? 0, time(o.purchased_at)));
+  }
 
-  const personId = new Map<string, string>();   // phone -> person id
+  const personId = new Map<string, string>();   // phone in this file -> person id
   let newPeople = 0, matchedPeople = 0;
+  const now = new Date().toISOString();
 
-  for (const p of plan.people) {
-    const found = existingByPhone.get(p.phone_e164)
-      ?? (p.nik_hash ? existingByHash.get(p.nik_hash) : undefined);
+  // Oldest purchase first, so when several rows update one person the newest wins.
+  const ordered = [...plan.people].sort(
+    (a, b) => (latestInFile.get(a.phone_e164) ?? 0) - (latestInFile.get(b.phone_e164) ?? 0),
+  );
 
-    if (found) {
-      matchedPeople++;
-      personId.set(p.phone_e164, found.id);
-      // Fill nulls only — staff corrections must survive a re-import.
-      const patch = mergePerson(found, p as unknown as Record<string, unknown>);
-      const { error } = await db
-        .from("people")
-        .update({ ...patch, last_seen_at: new Date().toISOString() })
-        .eq("id", found.id);
+  for (const p of ordered) {
+    const rowAt = latestInFile.get(p.phone_e164) ?? 0;
+    const byNik = p.nik_hash ? byHash.get(p.nik_hash) : undefined;
+    const byTel = byPhone.get(p.phone_e164);
+    const target = byNik ?? byTel;
+
+    if (!target) {
+      const { data, error } = await db.from("people").insert(p).select("*").single();
       if (error) throw error;
-    } else {
-      const { data, error } = await db.from("people").insert(p).select("id").single();
-      if (error) throw error;
+      const created = data as unknown as ExistingPerson;
+      byPhone.set(created.phone_e164, created);
+      if (created.nik_hash) byHash.set(created.nik_hash, created);
+      latestOnFile.set(created.id, rowAt);
+      personId.set(p.phone_e164, created.id);
       newPeople++;
-      personId.set(p.phone_e164, data.id);
+      continue;
     }
+
+    matchedPeople++;
+    personId.set(p.phone_e164, target.id);
+
+    const holder = byPhone.get(p.phone_e164);
+    const patch = personPatch(target, p, {
+      isNewer: rowAt >= (latestOnFile.get(target.id) ?? 0),
+      phoneTaken: !!holder && holder.id !== target.id,
+      conflict: !byNik && !!p.nik_hash && !!target.nik_hash && target.nik_hash !== p.nik_hash,
+    });
+
+    const { error } = await db.from("people")
+      .update({ ...patch, last_seen_at: now })
+      .eq("id", target.id);
+    if (error) throw error;
+
+    // Keep the live maps in step with what was just written. The old phone stays
+    // mapped too, so a later row still carrying it lands on the same person.
+    Object.assign(target, patch);
+    byPhone.set(target.phone_e164, target);
+    if (target.nik_hash) byHash.set(target.nik_hash, target);
+    latestOnFile.set(target.id, Math.max(latestOnFile.get(target.id) ?? 0, rowAt));
   }
 
   // ---- batch record, written before the orders so each order can point at it.
