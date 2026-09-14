@@ -6,18 +6,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { mergePerson, type ImportPlan } from "./import.ts";
 import { friendlyDbError } from "./db-error.ts";
-
-/** .in() lookups go in the URL; chunk them so a large export cannot overflow it. */
-const CHUNK = 150;
-function chunks<T>(xs: T[]): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += CHUNK) out.push(xs.slice(i, i + CHUNK));
-  return out;
-}
+import { chunk } from "./chunk.ts";
 
 async function selectIn(db: SupabaseClient, table: string, cols: string, col: string, values: string[]) {
   const rows: Record<string, unknown>[] = [];
-  for (const part of chunks(values)) {
+  for (const part of chunk(values)) {
     const { data, error } = await db.from(table).select(cols).in(col, part);
     if (error) throw error;
     rows.push(...((data ?? []) as unknown as Record<string, unknown>[]));

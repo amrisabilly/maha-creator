@@ -4,6 +4,7 @@ import { emailConfigured, waConfigured } from "@/lib/send";
 import { CONFIRM_THRESHOLD_IDR, USD_IDR } from "@/lib/cost";
 import { DemoBanner, PageHeader, Table, Td, Th, date, idr } from "@/components/ui";
 import { DeletePerson } from "@/components/delete-person";
+import { DeleteImportBatch } from "@/components/delete-import-batch";
 
 export default async function SettingsPage() {
   const db = await createClient();
@@ -105,11 +106,13 @@ export default async function SettingsPage() {
       <section className="mb-8">
         <h2 className="text-xs text-muted mb-2">Recent imports</h2>
         {batches.length ? (
+          <>
           <Table>
             <thead>
               <tr>
                 <Th>File</Th><Th right>Rows</Th><Th right>Imported</Th>
                 <Th right>NIKs decoded</Th><Th right>New</Th><Th right>Matched</Th><Th right>When</Th>
+                <Th right>Undo</Th>
               </tr>
             </thead>
             <tbody>
@@ -122,10 +125,17 @@ export default async function SettingsPage() {
                   <Td right tnum>{b.new_people}</Td>
                   <Td right tnum>{b.matched_people}</Td>
                   <Td right tnum>{date(b.created_at)}</Td>
+                  <Td right><DeleteImportBatch batchId={b.id} /></Td>
                 </tr>
               ))}
             </tbody>
           </Table>
+          <p className="text-xs text-muted mt-1">
+            Deleting a batch removes the orders (and tickets) it created, and any buyer it alone
+            brought into the database. Tiers, sessions, and buyers who also appear elsewhere are
+            left in place.
+          </p>
+          </>
         ) : <p className="text-muted text-xs">No imports yet.</p>}
       </section>
 

@@ -1,6 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { friendlyDbError } from "@/lib/db-error";
+import { chunk } from "@/lib/chunk";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -120,6 +123,104 @@ export async function deleteEvent(id: string): Promise<ActionResult> {
   });
   revalidatePath("/events");
   revalidatePath("/import");
+  return { ok: true };
+}
+
+type BatchImpact = { orderIds: string[]; personIds: string[]; orphanedPersonIds: string[] };
+
+/**
+ * What deleting a batch would touch: the orders it created, and which of
+ * their buyers would end up with zero orders left anywhere once those are
+ * gone — i.e. people this batch alone brought into the database. Read-only;
+ * used both to preview the impact and, by deleteImportBatch, to act on it.
+ */
+async function computeBatchImpact(db: SupabaseClient, batchId: string): Promise<BatchImpact> {
+  const { data: orders, error } = await db
+    .from("orders").select("id, person_id").eq("import_batch_id", batchId);
+  if (error) throw error;
+
+  const orderIds = (orders ?? []).map((o) => o.id as string);
+  const personIds = [...new Set((orders ?? []).map((o) => o.person_id as string))];
+
+  const stillHasOrdersElsewhere = new Set<string>();
+  for (const part of chunk(personIds)) {
+    const { data: rows, error: e2 } = await db
+      .from("orders").select("person_id").in("person_id", part).neq("import_batch_id", batchId);
+    if (e2) throw e2;
+    for (const r of rows ?? []) stillHasOrdersElsewhere.add(r.person_id as string);
+  }
+  const orphanedPersonIds = personIds.filter((id) => !stillHasOrdersElsewhere.has(id));
+
+  return { orderIds, personIds, orphanedPersonIds };
+}
+
+export type BatchDeleteImpact = { orders: number; peopleRemoved: number };
+
+export async function previewDeleteImportBatch(
+  batchId: string,
+): Promise<{ ok: true; impact: BatchDeleteImpact } | { ok: false; error: string }> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+  try {
+    const impact = await computeBatchImpact(db, batchId);
+    return { ok: true, impact: { orders: impact.orderIds.length, peopleRemoved: impact.orphanedPersonIds.length } };
+  } catch (e) {
+    return { ok: false, error: friendlyDbError(e).message };
+  }
+}
+
+/**
+ * Undoes one import: removes the orders it created (tickets cascade with
+ * them), and any person who now has no order left anywhere — someone this
+ * batch alone brought in. A buyer who also appears in another batch, or
+ * bought into another event, is untouched. `ticket_tiers` and
+ * `event_sessions` are deliberately left alone: they're shared per-event
+ * configuration reused across batches, and may already carry a
+ * manually-entered price — undoing an import shouldn't undo that.
+ */
+export async function deleteImportBatch(batchId: string): Promise<ActionResult> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+
+  const { data: batch } = await db
+    .from("import_batches").select("filename").eq("id", batchId).maybeSingle();
+  if (!batch) return { ok: false, error: "That import batch no longer exists." };
+
+  try {
+    const impact = await computeBatchImpact(db, batchId);
+
+    if (impact.orderIds.length) {
+      const { error } = await db.from("orders").delete().eq("import_batch_id", batchId);
+      if (error) throw error;
+    }
+    for (const part of chunk(impact.orphanedPersonIds)) {
+      const { error } = await db.from("people").delete().in("id", part);
+      if (error) throw error;
+    }
+
+    const { error: batchError } = await db.from("import_batches").delete().eq("id", batchId);
+    if (batchError) throw batchError;
+
+    await db.from("audit_log").insert({
+      action: "delete_import_batch",
+      detail: {
+        batch_id: batchId,
+        filename: batch.filename,
+        orders_removed: impact.orderIds.length,
+        people_removed: impact.orphanedPersonIds.length,
+      },
+      row_count: impact.orderIds.length + impact.orphanedPersonIds.length,
+    });
+
+    await db.rpc("refresh_buying_power");
+  } catch (e) {
+    return { ok: false, error: friendlyDbError(e).message };
+  }
+
+  revalidatePath("/settings");
+  revalidatePath("/people");
+  revalidatePath("/events");
+  revalidatePath("/");
   return { ok: true };
 }
 
