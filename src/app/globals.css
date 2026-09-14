@@ -1,34 +1,54 @@
 @import "tailwindcss";
 
-/* PRD §10.1 — five values, no more. `signal` is reserved for buying-power
-   indicators and destructive actions. Nothing else gets to be coloured. */
+/* Reskinned per the Orbit CRM reference (Barly Design / Uxerflow, Dribbble):
+   soft neutral canvas, white rounded cards with a quiet shadow, a warm
+   terracotta accent driving charts/links/active states, and a green trend
+   chip for deltas — same as the reference. `signal` now carries that
+   terracotta (chosen a shade deeper than the reference's brighter coral so
+   it still passes contrast as body text/links, not just chart fill).
+   `danger` is a separate, dedicated red for the one truly irreversible
+   action (erasing a person) — reusing the new brand accent for "delete
+   forever" would make that button read as just another primary action. */
 :root {
-  --paper:  #FBFAF8;
-  --ink:    #17161A;
-  --muted:  #6E6B76;
-  --line:   #E6E3DE;
-  --signal: #7A2E4E;
-  --raised: #FFFFFF;   /* the one tonal step: input and header fills */
+  --paper:    #F1EFEA;   /* soft warm-neutral canvas behind the cards */
+  --ink:      #211C1A;
+  --muted:    #74695F;
+  --line:     #E9E3DA;
+  --signal:   #C2410C;
+  --raised:   #FFFFFF;   /* card / input surface */
+  --positive: #1E8E5A;   /* trend-up chips only */
+  --positive-bg: rgba(30,142,90,.12);
+  --danger:   #DC2626;
+
+  --radius-lg: 16px;
+  --radius-md: 10px;
+  --shadow-card: 0 1px 2px rgba(33,28,26,.04), 0 12px 24px -14px rgba(33,28,26,.18);
 }
 
 /* Dark mode inverts paper/ink and lifts signal's lightness at the same hue. */
 :root[data-theme="dark"] {
-  --paper:  #17161A;
-  --ink:    #F4F2EF;
-  --muted:  #9A96A2;
-  --line:   #2C2A31;
-  --signal: #C4718F;
-  --raised: #1E1D22;
+  --paper:    #17140F;
+  --ink:      #F6F1EA;
+  --muted:    #AB9F92;
+  --line:     #322A22;
+  --signal:   #FB923C;
+  --raised:   #221C16;
+  --positive: #3FBE82;
+  --positive-bg: rgba(63,190,130,.14);
+  --danger:   #F87171;
+  --shadow-card: 0 1px 2px rgba(0,0,0,.3), 0 12px 24px -14px rgba(0,0,0,.5);
 }
 
 @theme inline {
-  --color-paper:  var(--paper);
-  --color-ink:    var(--ink);
-  --color-muted:  var(--muted);
-  --color-line:   var(--line);
-  --color-signal: var(--signal);
-  --color-raised: var(--raised);
-  --font-sans: var(--font-inter);
+  --color-paper:    var(--paper);
+  --color-ink:      var(--ink);
+  --color-muted:    var(--muted);
+  --color-line:     var(--line);
+  --color-signal:   var(--signal);
+  --color-raised:   var(--raised);
+  --color-positive: var(--positive);
+  --color-danger:   var(--danger);
+  --font-sans: var(--font-app);
 
   /* 12 / 14 / 16 / 20 / 28 — no display sizes, this app has no marketing surface */
   --text-xs:   0.75rem;
@@ -43,13 +63,30 @@ html { color-scheme: light dark; }
 body {
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif;
   font-size: var(--text-sm);
   -webkit-font-smoothing: antialiased;
 }
 
 /* Numbers in columns must line up. */
 .tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* The one repeated surface: a white, rounded, softly-shadowed panel. */
+.card {
+  background: var(--raised);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* A small trend chip — "+12%" style. Green means up, ink means down/flat;
+   there is no red, to keep the palette from sprawling for a rare case. */
+.trend {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 1px 6px; border-radius: 999px; font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+.trend-up   { background: var(--positive-bg); color: var(--positive); }
+.trend-down { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--muted); }
 
 /* Motion only where it confirms a state change (PRD §10.1). */
 @media (prefers-reduced-motion: no-preference) {
@@ -70,8 +107,9 @@ body {
 input:not([type="checkbox"]):not([type="radio"]), select, textarea {
   background: var(--raised);
   border: 1px solid var(--line);
+  border-radius: var(--radius-md);
   color: var(--ink);
-  padding: 0.375rem 0.5rem;
+  padding: 0.375rem 0.625rem;
   width: 100%;
 }
 input::placeholder { color: var(--muted); }

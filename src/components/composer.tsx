@@ -171,7 +171,7 @@ export function Composer({
         <Step n={4} title="Review and send">
           {!template ? <p className="text-muted text-xs">Choose a template first.</p> : (
             <>
-              <div className="border border-line bg-raised p-3 mb-3">
+              <div className="card p-4 mb-3">
                 <div className="text-xs text-muted mb-1">
                   Preview{sample ? ` — merged with ${sample.full_name}` : ""}
                 </div>
@@ -209,9 +209,9 @@ export function Composer({
           )}
 
           {busy ? <p className="text-muted mt-3">Sending…</p> : null}
-          {error ? <p className="text-signal mt-3">{error}</p> : null}
+          {error ? <p className="text-danger mt-3">{error}</p> : null}
           {result ? (
-            <div className="border border-line bg-raised p-3 mt-3 text-xs">
+            <div className="card p-4 mt-3 text-xs">
               <p className="font-medium mb-1">
                 {result.dryRun ? "Dry run complete — nothing was sent" : "Send complete"}
               </p>
@@ -235,7 +235,7 @@ export function Composer({
       </div>
 
       {/* ---------------------------------------------- live cost */}
-      <aside className="border border-line bg-raised p-3 sticky top-4">
+      <aside className="card p-4 sticky top-4">
         <h2 className="text-xs text-muted mb-2">Estimate</h2>
         <dl className="space-y-1">
           <Line k="Matched" v={num(audience.length)} />

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPerson, getPricingStatus, isDemo } from "@/lib/data";
 import { BRAND_LABEL, SEGMENT_LABEL, SEGMENTS } from "@/lib/types";
-import { DemoBanner, PageHeader, ScoreCell, Table, Td, Th, date, idr, num } from "@/components/ui";
+import { DemoBanner, PageHeader, ScoreGauge, Table, Td, Th, date, idr, num } from "@/components/ui";
 
 const SOURCE_LABEL: Record<string, string> = {
   nik: "from NIK",
@@ -36,7 +36,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
 
       <div className="grid lg:grid-cols-3 gap-6 items-start">
         {/* ---------------------------------------------- identity */}
-        <section className="border border-line bg-raised p-3">
+        <section className="card p-4">
           <h2 className="text-xs text-muted mb-2">Identity</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <Row label="Phone"><span className="tnum">{p.phone_e164}</span></Row>
@@ -60,7 +60,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         </section>
 
         {/* ---------------------------------------------- consent */}
-        <section className="border border-line bg-raised p-3">
+        <section className="card p-4">
           <h2 className="text-xs text-muted mb-2">Consent</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <Row label="WhatsApp">
@@ -81,7 +81,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         </section>
 
         {/* ---------------------------------------------- score */}
-        <section className="border border-line bg-raised p-3">
+        <section className="card p-4">
           <h2 className="text-xs text-muted mb-2">Buying power</h2>
           {!pricing.complete ? (
             <p className="text-xs">
@@ -93,8 +93,11 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <p className="text-xs text-muted">No priced orders yet, so there is nothing to score.</p>
           ) : (
             <>
-              <ScoreCell score={p.score} band={p.band} />
-              <dl className="mt-3 space-y-2">
+              <div className="flex items-center gap-4">
+                <ScoreGauge score={p.score} band={p.band} />
+                <span className="text-xs text-muted capitalize">{p.band} band</span>
+              </div>
+              <dl className="mt-4 space-y-2">
                 {COMPONENTS.map(([label, key, weight, hint]) => {
                   const v = p.components[key] ?? 0;
                   return (
@@ -103,8 +106,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                         <span className="text-muted"> /{weight}</span>
                       </dt>
                       <dd className="tnum text-xs">{(v * weight).toFixed(1)}</dd>
-                      <div className="col-span-2 h-1 bg-line mt-1" aria-hidden>
-                        <span className="block h-full bg-signal" style={{ width: `${v * 100}%` }} />
+                      <div className="col-span-2 h-1 rounded-full bg-line mt-1" aria-hidden>
+                        <span className="block h-full rounded-full bg-signal" style={{ width: `${v * 100}%` }} />
                       </div>
                     </div>
                   );

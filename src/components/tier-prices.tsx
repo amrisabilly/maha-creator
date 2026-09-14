@@ -23,25 +23,25 @@ export function TierPrices({ tiers }: { tiers: TierRow[] }) {
   }
 
   return (
-    <>
-      {error ? <p className="text-signal text-xs mb-2">{error}</p> : null}
+    <div className="card overflow-hidden">
+      {error ? <p className="text-danger text-xs px-4 pt-3">{error}</p> : null}
       <table className="w-full border-collapse">
         <thead>
           <tr className="text-xs text-muted">
-            <th className="text-left font-medium px-3 py-1.5 bg-raised border-b border-line">Tier</th>
-            <th className="text-right font-medium px-3 py-1.5 bg-raised border-b border-line w-20">Rank</th>
-            <th className="text-right font-medium px-3 py-1.5 bg-raised border-b border-line w-64">Price (IDR)</th>
+            <th className="text-left font-medium px-4 py-2.5 border-b border-line">Tier</th>
+            <th className="text-right font-medium px-4 py-2.5 border-b border-line w-20">Rank</th>
+            <th className="text-right font-medium px-4 py-2.5 border-b border-line w-64">Price (IDR)</th>
           </tr>
         </thead>
         <tbody>
           {tiers.map((t) => (
             <tr key={t.id} className={saved === t.id ? "flash" : undefined}>
-              <td className="px-3 py-1 border-b border-line">
+              <td className="px-4 py-2 border-b border-line">
                 {t.display_name}
                 <span className="text-muted text-xs"> · {t.raw_label}</span>
               </td>
-              <td className="px-3 py-1 border-b border-line text-right tnum">{t.rank ?? "—"}</td>
-              <td className="px-3 py-1 border-b border-line text-right">
+              <td className="px-4 py-2 border-b border-line text-right tnum">{t.rank ?? "—"}</td>
+              <td className="px-4 py-2 border-b border-line text-right">
                 <span className="flex items-center gap-2 justify-end">
                   <input
                     inputMode="numeric"
@@ -62,6 +62,6 @@ export function TierPrices({ tiers }: { tiers: TierRow[] }) {
           ))}
         </tbody>
       </table>
-    </>
+    </div>
   );
 }

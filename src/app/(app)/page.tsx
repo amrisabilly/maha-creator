@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getEvents, getPeople, getPricingStatus, isDemo } from "@/lib/data";
 import { BRAND_LABEL, BANDS, AGE_BANDS, BAND_LABEL } from "@/lib/types";
-import { DemoBanner, PageHeader, Stat, Table, Td, Th, num, date } from "@/components/ui";
+import { DemoBanner, PageHeader, PillButton, Stat, Table, Td, Th, num, date } from "@/components/ui";
 
 export default async function Dashboard() {
   const [people, events, pricing] = await Promise.all([getPeople(), getEvents(), getPricingStatus()]);
@@ -25,10 +25,12 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeader title="Dashboard" />
+      <PageHeader title="Dashboard">
+        <PillButton href="/import">Import export →</PillButton>
+      </PageHeader>
       {isDemo ? <DemoBanner /> : null}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         <Stat label="People" value={num(people.length)} href="/people" />
         <Stat label="Reachable on WhatsApp" value={num(wa)} href="/people?reachable=wa"
           hint={`${Math.round((wa / Math.max(people.length, 1)) * 100)}% of the database`} />
@@ -38,23 +40,23 @@ export default async function Dashboard() {
       </div>
 
       {!pricing.complete ? (
-        <p className="border border-line bg-raised px-3 py-2 mb-6 text-xs">
+        <div className="card px-4 py-3 mb-6 text-xs">
           <span className="text-signal font-medium">Buying power is disabled.</span>{" "}
           {pricing.tiers_priced} of {pricing.tiers_total} tiers priced —{" "}
           <Link href="/events" className="underline">enter the missing prices</Link> to unlock scoring.
-        </p>
+        </div>
       ) : null}
 
-      <div className="grid md:grid-cols-2 gap-6 mb-6">
-        <section>
-          <h2 className="text-xs text-muted mb-2">Buying power</h2>
-          <div className="border border-line divide-y divide-line">
+      <div className="grid md:grid-cols-2 gap-4 mb-6">
+        <section className="card p-4">
+          <h2 className="text-xs text-muted mb-3">Buying power</h2>
+          <div className="flex flex-col gap-1">
             {bandCounts.map(([band, n]) => (
               <Link key={band} href={`/people?band=${band}`}
-                 className="flex items-center gap-3 px-3 py-1.5 hover:bg-raised">
+                 className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-line/50">
                 <span className="w-20 text-xs">{BAND_LABEL[band]}</span>
-                <span className="flex-1 h-1.5 bg-line" aria-hidden>
-                  <span className="block h-full bg-signal" style={{ width: `${(n / max) * 100}%` }} />
+                <span className="flex-1 h-1.5 rounded-full bg-line" aria-hidden>
+                  <span className="block h-full rounded-full bg-signal" style={{ width: `${(n / max) * 100}%` }} />
                 </span>
                 <span className="tnum w-10 text-right text-xs">{num(n)}</span>
               </Link>
@@ -62,20 +64,20 @@ export default async function Dashboard() {
           </div>
         </section>
 
-        <section>
-          <h2 className="text-xs text-muted mb-2">Age</h2>
-          <div className="border border-line divide-y divide-line">
+        <section className="card p-4">
+          <h2 className="text-xs text-muted mb-3">Age</h2>
+          <div className="flex flex-col gap-1">
             {ageCounts.map(([band, n]) => (
               <Link key={band} href={`/people?age=${encodeURIComponent(band)}`}
-                 className="flex items-center gap-3 px-3 py-1.5 hover:bg-raised">
+                 className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-line/50">
                 <span className="w-20 text-xs">{band}</span>
-                <span className="flex-1 h-1.5 bg-line" aria-hidden>
-                  <span className="block h-full bg-ink/30" style={{ width: `${(n / ageMax) * 100}%` }} />
+                <span className="flex-1 h-1.5 rounded-full bg-line" aria-hidden>
+                  <span className="block h-full rounded-full bg-ink/30" style={{ width: `${(n / ageMax) * 100}%` }} />
                 </span>
                 <span className="tnum w-10 text-right text-xs">{num(n)}</span>
               </Link>
             ))}
-            <div className="flex items-center gap-3 px-3 py-1.5 text-muted">
+            <div className="flex items-center gap-3 px-2 py-1.5 text-muted">
               <span className="w-20 text-xs">Not derived</span>
               <span className="flex-1" />
               <span className="tnum w-10 text-right text-xs">{num(noAge)}</span>
@@ -84,9 +86,9 @@ export default async function Dashboard() {
         </section>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid md:grid-cols-2 gap-4">
         <section>
-          <h2 className="text-xs text-muted mb-2">Top regions</h2>
+          <h2 className="text-xs text-muted mb-3">Top regions</h2>
           <Table>
             <tbody>
               {regions.map(([name, n]) => (
@@ -100,7 +102,7 @@ export default async function Dashboard() {
         </section>
 
         <section>
-          <h2 className="text-xs text-muted mb-2">Events</h2>
+          <h2 className="text-xs text-muted mb-3">Events</h2>
           <Table>
             <thead>
               <tr><Th>Event</Th><Th>Brand</Th><Th right>Date</Th></tr>

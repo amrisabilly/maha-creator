@@ -9,7 +9,7 @@ export default function LoginPage() {
         <h1 className="font-medium">Maha Creators</h1>
         <p className="text-muted text-xs mb-6">Audience CRM</p>
         {hasDatabase ? <LoginForm /> : (
-          <p className="border border-line bg-raised px-3 py-2 text-xs text-muted">
+          <p className="card px-4 py-3 text-xs text-muted">
             No database is connected, so there is nothing to sign in to. The app is running on
             generated demo data — <Link href="/" className="underline">open the dashboard</Link>.
           </p>

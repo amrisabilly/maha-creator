@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+// Rounded geometric sans, matching the Orbit CRM reference more closely
+// than a plain grotesque while keeping tabular numerals for the tables.
+const appFont = Plus_Jakarta_Sans({ variable: "--font-app", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Maha Creators CRM",
@@ -11,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} h-full`} suppressHydrationWarning>
+    <html lang="en" className={`${appFont.variable} h-full`} suppressHydrationWarning>
       <head>
         {/* Applied before paint so the operator never sees a flash of the wrong theme. */}
         <script

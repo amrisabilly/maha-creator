@@ -17,11 +17,11 @@ export function DeletePerson() {
       {!confirming ? (
         <button type="button" disabled={!phone.trim()}
                 onClick={() => setConfirming(true)}
-                className="border border-signal text-signal px-3 py-1.5 hover:bg-signal hover:text-paper disabled:opacity-40">
+                className="rounded-full border border-danger text-danger px-4 py-2 hover:bg-danger hover:text-paper disabled:opacity-40">
           Delete this person
         </button>
       ) : (
-        <div className="border border-signal p-3">
+        <div className="card border border-danger/30 p-4">
           <p className="text-xs mb-2">
             This permanently deletes {phone} and every order and ticket attached to them.
             It cannot be undone.
@@ -34,11 +34,11 @@ export function DeletePerson() {
                       setMessage(res.ok ? `Deleted ${phone}.` : res.error);
                       if (res.ok) setPhone("");
                     })}
-                    className="border border-signal text-signal px-3 py-1.5 hover:bg-signal hover:text-paper">
+                    className="rounded-full border border-danger text-danger px-4 py-2 hover:bg-danger hover:text-paper">
               {pending ? "Deleting…" : "Yes, delete permanently"}
             </button>
             <button type="button" onClick={() => setConfirming(false)}
-                    className="border border-line px-3 py-1.5 hover:border-ink">
+                    className="rounded-full border border-line px-4 py-2 hover:border-ink">
               Cancel
             </button>
           </div>

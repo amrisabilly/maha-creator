@@ -14,7 +14,7 @@ const LINKS = [
 export function Nav() {
   const path = usePathname();
   return (
-    <nav className="flex flex-col gap-px" aria-label="Main">
+    <nav className="flex flex-col gap-1 px-3" aria-label="Main">
       {LINKS.map(([href, label]) => {
         const active = href === "/" ? path === "/" : path.startsWith(href);
         return (
@@ -22,10 +22,10 @@ export function Nav() {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`px-3 py-1.5 border-l-2 ${
+            className={`px-3 py-2 rounded-xl text-sm ${
               active
-                ? "border-l-signal text-ink font-medium"
-                : "border-l-transparent text-muted hover:text-ink"
+                ? "bg-signal/10 text-signal font-medium"
+                : "text-muted hover:bg-line/60 hover:text-ink"
             }`}
           >
             {label}
@@ -40,7 +40,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="px-3 py-1.5 text-muted hover:text-ink text-left"
+      className="mx-3 px-3 py-2 rounded-xl text-muted hover:bg-line/60 hover:text-ink text-left text-sm"
       onClick={() => {
         const root = document.documentElement;
         const next = root.dataset.theme === "dark" ? "light" : "dark";

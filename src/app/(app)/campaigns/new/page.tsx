@@ -29,7 +29,7 @@ export default async function NewCampaignPage({
       <PageHeader title="New campaign" />
       {isDemo ? <DemoBanner /> : null}
       {missing.length ? (
-        <p className="border border-line bg-raised px-3 py-2 mb-4 text-xs">
+        <p className="card px-4 py-3 mb-4 text-xs">
           <span className="text-signal font-medium">
             {missing.join(" and ")} not connected.
           </span>{" "}

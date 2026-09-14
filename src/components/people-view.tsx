@@ -171,12 +171,12 @@ export function PeopleView({ people, initial }: { people: Person[]; initial: Fil
           </p>
         </div>
 
-        <div className="border border-line" role="table" aria-rowcount={rows.length}>
-          <div role="row" className="grid gap-0 bg-raised border-b border-line text-xs text-muted"
+        <div className="card overflow-hidden" role="table" aria-rowcount={rows.length}>
+          <div role="row" className="grid gap-0 border-b border-line text-xs text-muted"
                style={{ gridTemplateColumns: COLS }}>
             {["Name", "Phone", "Age", "Sex", "Region", "Events", "Buying power", "Last seen"].map((h, i) => (
               <div role="columnheader" key={h}
-                   className={`px-3 py-2 ${i >= 2 && i <= 3 ? "text-right" : ""}`}>{h}</div>
+                   className={`px-4 py-2.5 ${i >= 2 && i <= 3 ? "text-right" : ""}`}>{h}</div>
             ))}
           </div>
 
@@ -191,7 +191,7 @@ export function PeopleView({ people, initial }: { people: Person[]; initial: Fil
                     <div
                       key={p.id}
                       role="row"
-                      className="grid absolute top-0 left-0 w-full border-b border-line hover:bg-raised"
+                      className="grid absolute top-0 left-0 w-full border-b border-line hover:bg-line/40"
                       style={{ gridTemplateColumns: COLS, height: v.size, transform: `translateY(${v.start}px)` }}
                     >
                       <Cell>
@@ -263,7 +263,7 @@ function Cell({ children, right, tnum }: {
 }) {
   return (
     <div role="cell"
-         className={`px-3 flex items-center min-w-0 ${right ? "justify-end" : ""} ${tnum ? "tnum" : ""}`}>
+         className={`px-4 flex items-center min-w-0 ${right ? "justify-end" : ""} ${tnum ? "tnum" : ""}`}>
       {children}
     </div>
   );

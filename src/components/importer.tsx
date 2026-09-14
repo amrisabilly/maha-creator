@@ -53,7 +53,7 @@ export function Importer({ events }: { events: EventRow[] }) {
   return (
     <div className="max-w-3xl">
       <label
-        className="block border border-dashed border-line bg-raised p-8 text-center cursor-pointer hover:border-ink"
+        className="card border border-dashed border-line p-8 text-center cursor-pointer hover:border-signal"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => { e.preventDefault(); choose(e.dataTransfer.files[0] ?? null); }}
       >
@@ -67,14 +67,14 @@ export function Importer({ events }: { events: EventRow[] }) {
       {busy ? <p className="text-muted mt-4">Working…</p> : null}
 
       {error ? (
-        <p className="border border-line bg-raised px-3 py-2 mt-4 text-signal">{error}</p>
+        <p className="card px-4 py-3 mt-4 text-danger">{error}</p>
       ) : null}
 
       {preview && !done ? (
         <>
           <section className="mt-6">
             <h2 className="text-xs text-muted mb-2">What the file says</h2>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border border-line bg-raised p-3">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 card p-4">
               <Row k="Session">{preview.preamble.sessionName ?? "—"}</Row>
               <Row k="Exported">{preview.preamble.exportedAtRaw ?? "—"}</Row>
               <Row k="Transactions">{preview.preamble.channel ?? "—"}</Row>
@@ -169,7 +169,7 @@ export function Importer({ events }: { events: EventRow[] }) {
       ) : null}
 
       {done ? (
-        <section className="mt-6 border border-line bg-raised p-3">
+        <section className="mt-6 card p-4">
           <h2 className="font-medium mb-2">Import complete</h2>
           <p className="tnum">
             {num(done.newPeople)} new {done.newPeople === 1 ? "person" : "people"},{" "}
@@ -188,7 +188,7 @@ function Row({ k, children }: { k: string; children: React.ReactNode }) {
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border border-line bg-raised p-3">
+    <div className="card p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className="text-lg tnum mt-1">{value}</div>
     </div>
