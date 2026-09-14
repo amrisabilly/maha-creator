@@ -57,8 +57,40 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
 
   return (
     <div className="max-w-3xl">
+      {/* Pick or create the target event up front — this doesn't need a file
+          chosen first, so an operator can set it up before or after dropping
+          the export (PRD §10.2). */}
+      <section className="card p-4 mb-4">
+        <label className="block text-xs text-muted mb-1" htmlFor="event">Import into</label>
+        {!creatingEvent ? (
+          <div className="flex items-center gap-3">
+            <select id="event" value={eventId} onChange={(e) => setEventId(e.target.value)}
+                    className="max-w-sm">
+              <option value="">Choose an event…</option>
+              {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+            <button type="button" onClick={() => setCreatingEvent(true)}
+                    className="text-xs text-signal underline whitespace-nowrap">
+              + New event
+            </button>
+          </div>
+        ) : (
+          <div className="mt-2">
+            <EventForm
+              brands={brands}
+              onCancel={() => setCreatingEvent(false)}
+              onCreated={(ev) => {
+                setEvents((prev) => [...prev, { ...ev, brand: "", edition: null, event_date: "", city: null }]);
+                setEventId(ev.id);
+                setCreatingEvent(false);
+              }}
+            />
+          </div>
+        )}
+      </section>
+
       <label
-        className="card border border-dashed border-line p-8 text-center cursor-pointer hover:border-signal"
+        className="card border border-dashed border-line p-8 text-center cursor-pointer hover:border-signal block"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => { e.preventDefault(); choose(e.dataTransfer.files[0] ?? null); }}
       >
@@ -155,39 +187,16 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
           ) : null}
 
           <section className="mt-6 border-t border-line pt-4">
-            <label className="block text-xs text-muted mb-1" htmlFor="event">Import into</label>
-            {!creatingEvent ? (
-              <>
-                <div className="flex items-center gap-3">
-                  <select id="event" value={eventId} onChange={(e) => setEventId(e.target.value)}
-                          className="max-w-sm">
-                    <option value="">Choose an event…</option>
-                    {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-                  </select>
-                  <button type="button" onClick={() => setCreatingEvent(true)}
-                          className="text-xs text-signal underline whitespace-nowrap">
-                    + New event
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="max-w-xl">
-                <EventForm
-                  brands={brands}
-                  onCancel={() => setCreatingEvent(false)}
-                  onCreated={(ev) => {
-                    setEvents((prev) => [...prev, { ...ev, brand: "", edition: null, event_date: "", city: null }]);
-                    setEventId(ev.id);
-                    setCreatingEvent(false);
-                  }}
-                />
-              </div>
-            )}
+            {!eventId ? (
+              <p className="text-xs text-muted mb-3">
+                Pick or create the event above before importing.
+              </p>
+            ) : null}
             <button
               type="button"
               disabled={!eventId || busy}
               onClick={commit}
-              className="mt-3 block border border-ink px-3 py-1.5 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-ink hover:text-paper"
+              className="rounded-full bg-ink text-paper px-4 py-2 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
             >
               Import {num(preview.stats.rows_imported)} rows
             </button>
