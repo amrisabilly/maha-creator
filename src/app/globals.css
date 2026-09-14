@@ -114,3 +114,10 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
 }
 input::placeholder { color: var(--muted); }
 input[type="checkbox"] { accent-color: var(--signal); }
+
+/* A dropdown menu (native <details>), used for row-level actions —
+   hide the browser's default disclosure triangle so it reads as a menu
+   button, not an expandable list. */
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+
