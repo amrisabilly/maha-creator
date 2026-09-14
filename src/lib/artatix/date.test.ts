@@ -33,6 +33,18 @@ test("accepts a colon time separator too", () => {
   );
 });
 
+test("accepts a timestamp with seconds — some exports carry them", () => {
+  assert.equal(
+    parseIndonesianDate("09 Okt 2024, 07.06.05")?.toISOString(),
+    "2024-10-09T00:06:05.000Z", // 07:06:05 WIB
+  );
+  // seconds are otherwise ignored — the minute-only form still means :00 seconds
+  assert.equal(
+    parseIndonesianDate("09 Okt 2024, 07.06.00")?.toISOString(),
+    parseIndonesianDate("09 Okt 2024, 07.06")?.toISOString(),
+  );
+});
+
 test("rejects junk rather than guessing", () => {
   for (const bad of ["", "-", "not a date", "31 Xyz 2025, 20.08", "31 Feb 2025, 10.00", null, undefined]) {
     assert.equal(parseIndonesianDate(bad as string), null, `should reject ${JSON.stringify(bad)}`);
