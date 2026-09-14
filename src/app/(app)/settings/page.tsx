@@ -118,7 +118,14 @@ export default async function SettingsPage() {
             <tbody>
               {batches.map((b) => (
                 <tr key={b.id}>
-                  <Td>{b.filename}</Td>
+                  <Td>
+                    {b.filename}
+                    {b.status && b.status !== "complete" ? (
+                      <span className="ml-2 text-xs text-danger">
+                        {b.status === "importing" ? "still importing / interrupted" : "failed — delete to clean up"}
+                      </span>
+                    ) : null}
+                  </Td>
                   <Td right tnum>{b.rows_total}</Td>
                   <Td right tnum>{b.rows_imported}</Td>
                   <Td right tnum>{b.nik_decoded}</Td>

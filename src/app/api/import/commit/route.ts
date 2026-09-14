@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { friendlyDbError } from "@/lib/db-error";
 
 export const runtime = "nodejs";
+// One database round trip per buyer: a large export takes minutes, not seconds.
+export const maxDuration = 300;
 
 export async function POST(req: Request) {
   try {

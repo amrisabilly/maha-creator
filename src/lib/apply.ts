@@ -27,15 +27,61 @@ export type ApplyOptions = {
   importedBy?: string | null;
 };
 
+/**
+ * The batch row is written first, marked 'importing', and every person this
+ * import creates is stamped with it. If anything fails, what this batch created
+ * is removed again — so a failed import never leaves people behind that no
+ * batch owns. (Contact details already refreshed on existing people are not
+ * rolled back; they were correct data either way.) If even the cleanup fails,
+ * the batch stays visible as 'failed' and "Delete batch" finishes the job.
+ */
 export async function applyPlan(
   db: SupabaseClient,
   plan: ImportPlan,
   opts: ApplyOptions,
 ) {
+  const { data: batch, error: batchError } = await db.from("import_batches").insert({
+    filename: opts.filename,
+    event_id: opts.eventId,
+    session_name: opts.sessionName,
+    export_channel: opts.exportChannel,
+    export_status: opts.exportStatus,
+    rows_total: plan.stats.rows_total,
+    rows_imported: plan.stats.rows_imported,
+    rows_skipped: plan.stats.rows_skipped,
+    rows_failed: plan.stats.rows_failed,
+    nik_decoded: plan.stats.nik_decoded,
+    errors: [...plan.errors, ...plan.demographics_failures],
+    imported_by: opts.importedBy ?? null,
+    status: "importing",
+  }).select("id").single();
+  if (batchError) throw friendlyDbError(batchError);
+
   try {
-    return await applyPlanInner(db, plan, opts);
+    const result = await applyPlanInner(db, plan, opts, batch.id);
+    const { error } = await db.from("import_batches").update({
+      status: "complete",
+      new_people: result.newPeople,
+      matched_people: result.matchedPeople,
+    }).eq("id", batch.id);
+    if (error) throw error;
+    return result;
   } catch (e) {
+    await undoBatch(db, batch.id);
     throw friendlyDbError(e);
+  }
+}
+
+async function undoBatch(db: SupabaseClient, batchId: string) {
+  try {
+    const orders = await db.from("orders").delete().eq("import_batch_id", batchId);
+    if (orders.error) throw orders.error;
+    const people = await db.from("people").delete().eq("created_batch_id", batchId);
+    if (people.error) throw people.error;
+    const gone = await db.from("import_batches").delete().eq("id", batchId);
+    if (gone.error) throw gone.error;
+  } catch {
+    await db.from("import_batches").update({ status: "failed" }).eq("id", batchId);
   }
 }
 
@@ -43,6 +89,7 @@ async function applyPlanInner(
   db: SupabaseClient,
   plan: ImportPlan,
   opts: ApplyOptions,
+  batchId: string,
 ) {
   // ---- tiers. Never touch price_idr: it is operator-maintained (PRD §8.3).
   if (plan.tiers.length) {
@@ -121,7 +168,8 @@ async function applyPlanInner(
     const target = byNik ?? byTel;
 
     if (!target) {
-      const { data, error } = await db.from("people").insert(p).select("*").single();
+      const { data, error } = await db.from("people")
+        .insert({ ...p, created_batch_id: batchId }).select("*").single();
       if (error) throw error;
       const created = data as unknown as ExistingPerson;
       byPhone.set(created.phone_e164, created);
@@ -155,26 +203,6 @@ async function applyPlanInner(
     latestOnFile.set(target.id, Math.max(latestOnFile.get(target.id) ?? 0, rowAt));
   }
 
-  // ---- batch record, written before the orders so each order can point at it.
-  // `errors` holds row numbers and reasons, never a NIK.
-  const { data: batch, error: batchError } = await db.from("import_batches").insert({
-    filename: opts.filename,
-    event_id: opts.eventId,
-    session_name: opts.sessionName,
-    export_channel: opts.exportChannel,
-    export_status: opts.exportStatus,
-    rows_total: plan.stats.rows_total,
-    rows_imported: plan.stats.rows_imported,
-    rows_skipped: plan.stats.rows_skipped,
-    rows_failed: plan.stats.rows_failed,
-    nik_decoded: plan.stats.nik_decoded,
-    new_people: newPeople,
-    matched_people: matchedPeople,
-    errors: [...plan.errors, ...plan.demographics_failures],
-    imported_by: opts.importedBy ?? null,
-  }).select("id").single();
-  if (batchError) throw batchError;
-
   // ---- orders
   if (plan.orders.length) {
     const { error } = await db.from("orders").upsert(
@@ -185,7 +213,7 @@ async function applyPlanInner(
         purchased_at: o.purchased_at,
         channel: o.channel,
         status: o.status,
-        import_batch_id: batch.id,
+        import_batch_id: batchId,
       })),
       { onConflict: "artatix_order_id", ignoreDuplicates: true },
     );
@@ -213,5 +241,5 @@ async function applyPlanInner(
 
   await db.rpc("refresh_buying_power");
 
-  return { batchId: batch.id, newPeople, matchedPeople, stats: plan.stats };
+  return { batchId, newPeople, matchedPeople, stats: plan.stats };
 }
