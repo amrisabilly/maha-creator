@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { planFromRequest } from "@/lib/import-request";
 import { applyPlan } from "@/lib/apply";
 import { createClient } from "@/lib/supabase/server";
+import { friendlyDbError } from "@/lib/db-error";
 
 export const runtime = "nodejs";
 
@@ -38,6 +39,6 @@ export async function POST(req: Request) {
       demographics_failures: plan.demographics_failures,
     });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    return NextResponse.json({ error: friendlyDbError(e).message }, { status: 400 });
   }
 }

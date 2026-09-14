@@ -5,6 +5,7 @@
 // inserted with ignoreDuplicates, so applying the same plan twice is a no-op.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { mergePerson, type ImportPlan } from "./import.ts";
+import { friendlyDbError } from "./db-error.ts";
 
 /** .in() lookups go in the URL; chunk them so a large export cannot overflow it. */
 const CHUNK = 150;
@@ -34,6 +35,18 @@ export type ApplyOptions = {
 };
 
 export async function applyPlan(
+  db: SupabaseClient,
+  plan: ImportPlan,
+  opts: ApplyOptions,
+) {
+  try {
+    return await applyPlanInner(db, plan, opts);
+  } catch (e) {
+    throw friendlyDbError(e);
+  }
+}
+
+async function applyPlanInner(
   db: SupabaseClient,
   plan: ImportPlan,
   opts: ApplyOptions,
