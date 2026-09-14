@@ -17,7 +17,7 @@ export function NewEventPanel({ brands }: { brands: string[] }) {
       <EventForm
         brands={brands}
         onCancel={() => setOpen(false)}
-        onCreated={() => { setOpen(false); router.refresh(); }}
+        onSaved={() => { setOpen(false); router.refresh(); }}
       />
     </div>
   );

@@ -79,7 +79,7 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
             <EventForm
               brands={brands}
               onCancel={() => setCreatingEvent(false)}
-              onCreated={(ev) => {
+              onSaved={(ev) => {
                 setEvents((prev) => [...prev, { ...ev, brand: "", edition: null, event_date: "", city: null }]);
                 setEventId(ev.id);
                 setCreatingEvent(false);

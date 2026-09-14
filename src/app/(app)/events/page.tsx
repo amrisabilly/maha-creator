@@ -3,11 +3,14 @@ import { BRAND_LABEL } from "@/lib/types";
 import { DemoBanner, PageHeader, date, idr, num } from "@/components/ui";
 import { TierPrices } from "@/components/tier-prices";
 import { NewEventPanel } from "@/components/new-event-panel";
+import { EventActions } from "@/components/event-actions";
 
 export default async function EventsPage() {
   const [events, tiers, orders, tickets, pricing] = await Promise.all([
     getEvents(), getTiers(), getOrders(), getTickets(), getPricingStatus(),
   ]);
+
+  const brands = [...new Set(events.map((e) => e.brand))].sort();
 
   const priceById = new Map(tiers.map((t) => [t.id, t.price_idr ?? 0]));
   const ordersByEvent = new Map<string, typeof orders>();
@@ -33,7 +36,7 @@ export default async function EventsPage() {
       {isDemo ? <DemoBanner /> : null}
 
       <div className="mb-6">
-        <NewEventPanel brands={[...new Set(events.map((e) => e.brand))].sort()} />
+        <NewEventPanel brands={brands} />
       </div>
 
       {!pricing.complete ? (
@@ -61,7 +64,7 @@ export default async function EventsPage() {
 
           return (
             <section key={e.id}>
-              <div className="flex items-baseline justify-between gap-4 border-b border-line pb-2 mb-2">
+              <div className="flex items-start justify-between gap-4 border-b border-line pb-2 mb-2">
                 <h2 className="font-medium">
                   {e.name}
                   <span className="text-muted font-normal text-xs">
@@ -69,9 +72,12 @@ export default async function EventsPage() {
                     {e.city ? ` · ${e.city}` : ""} · {date(e.event_date)}
                   </span>
                 </h2>
-                <p className="text-xs text-muted tnum">
-                  {num(buyers)} buyers · {num(ticketCount)} tickets · {idr(revenue)}
-                </p>
+                <div className="flex items-start gap-4 shrink-0">
+                  <p className="text-xs text-muted tnum whitespace-nowrap pt-0.5">
+                    {num(buyers)} buyers · {num(ticketCount)} tickets · {idr(revenue)}
+                  </p>
+                  <EventActions event={e} brands={brands} />
+                </div>
               </div>
               {evTiers.length ? <TierPrices tiers={evTiers} /> : (
                 <p className="text-muted text-xs">No tiers imported yet.</p>
