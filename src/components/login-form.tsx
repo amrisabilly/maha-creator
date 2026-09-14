@@ -1,14 +1,29 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/browser";
 
 export function LoginForm() {
+  const router = useRouter();
+  const [mode, setMode] = useState<"password" | "link">("password");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
+  async function submitPassword(e: React.FormEvent) {
+    e.preventDefault();
+    const db = createClient();
+    if (!db) return;
+    setBusy(true); setError(null);
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    setBusy(false);
+    if (error) setError(error.message);
+    else router.push("/");
+  }
+
+  async function submitLink(e: React.FormEvent) {
     e.preventDefault();
     const db = createClient();
     if (!db) return;
@@ -26,16 +41,42 @@ export function LoginForm() {
     return <p className="text-xs">Check {email} for a sign-in link.</p>;
   }
 
+  if (mode === "link") {
+    return (
+      <form onSubmit={submitLink}>
+        <label className="block text-xs text-muted mb-1" htmlFor="email">Work email</label>
+        <input id="email" type="email" required value={email}
+               onChange={(e) => setEmail(e.target.value)} className="mb-3" />
+        <button type="submit" disabled={busy}
+                className="border border-ink px-3 py-1.5 w-full hover:bg-ink hover:text-paper disabled:opacity-40">
+          {busy ? "Sending…" : "Email me a sign-in link"}
+        </button>
+        {error ? <p className="text-signal text-xs mt-2">{error}</p> : null}
+        <button type="button" className="text-xs text-muted underline mt-3"
+                onClick={() => { setMode("password"); setError(null); }}>
+          Sign in with a password instead
+        </button>
+      </form>
+    );
+  }
+
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submitPassword}>
       <label className="block text-xs text-muted mb-1" htmlFor="email">Work email</label>
-      <input id="email" type="email" required value={email}
+      <input id="email" type="email" required value={email} autoComplete="username"
              onChange={(e) => setEmail(e.target.value)} className="mb-3" />
+      <label className="block text-xs text-muted mb-1" htmlFor="password">Password</label>
+      <input id="password" type="password" required value={password} autoComplete="current-password"
+             onChange={(e) => setPassword(e.target.value)} className="mb-3" />
       <button type="submit" disabled={busy}
               className="border border-ink px-3 py-1.5 w-full hover:bg-ink hover:text-paper disabled:opacity-40">
-        {busy ? "Sending…" : "Email me a sign-in link"}
+        {busy ? "Signing in…" : "Sign in"}
       </button>
       {error ? <p className="text-signal text-xs mt-2">{error}</p> : null}
+      <button type="button" className="text-xs text-muted underline mt-3"
+              onClick={() => { setMode("link"); setError(null); }}>
+        Email me a sign-in link instead
+      </button>
     </form>
   );
 }
