@@ -6,8 +6,8 @@ import { DemoBanner, PageHeader, PillButton, Stat, Table, Td, Th, num, date } fr
 export default async function Dashboard() {
   const [people, events, pricing] = await Promise.all([getPeople(), getEvents(), getPricingStatus()]);
 
-  const wa = people.filter((p) => p.wa_opt_in).length;
-  const email = people.filter((p) => p.email_opt_in).length;
+  const wa = people.filter((p) => !!p.phone_e164).length;
+  const email = people.filter((p) => !!p.email).length;
   const bandCounts = BANDS.map((b) => [b, people.filter((p) => p.band === b).length] as const);
   const ageCounts = AGE_BANDS.map((b) => [b, people.filter((p) => p.age_band === b).length] as const);
   const noAge = people.filter((p) => p.age_band === null).length;

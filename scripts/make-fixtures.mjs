@@ -202,8 +202,8 @@ const enriched = people.map((p) => {
       top_tier: s.top_tier,
       upgrader: s.upgrader,
       lapsed: daysSince != null && daysSince > 365,
-      reachable_wa: p.wa_opt_in,
-      reachable_email: p.email_opt_in,
+      reachable_wa: !!p.phone_e164,
+      reachable_email: !!p.email,
     },
     last_seen_at: s.last_order_at,
   };
@@ -248,5 +248,5 @@ const ab = {};
 for (const p of enriched) ab[p.age_band ?? "unknown"] = (ab[p.age_band ?? "unknown"] ?? 0) + 1;
 console.log("age bands:", ab);
 console.log("multi_brand:", enriched.filter((p) => p.segments.multi_brand).length,
-  "| wa opt-in:", enriched.filter((p) => p.wa_opt_in).length,
-  "| email opt-in:", enriched.filter((p) => p.email_opt_in).length);
+  "| reachable wa:", enriched.filter((p) => p.segments.reachable_wa).length,
+  "| reachable email:", enriched.filter((p) => p.segments.reachable_email).length);

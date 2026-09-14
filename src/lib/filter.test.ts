@@ -22,10 +22,10 @@ const people: Person[] = [
   { ...base, id: "1", full_name: "Sari Lestari", phone_e164: "+628111", gender: "F",
     age: 22, age_band: "20-23", brands: ["carnaval_of_screams"],
     wa_opt_in: true, email_opt_in: false, segments: seg({ reachable_wa: true }) },
-  { ...base, id: "2", full_name: "Budi Santoso", phone_e164: "+628222", gender: "M",
+  { ...base, id: "2", full_name: "Budi Santoso", phone_e164: "+628222", email: "budi@x.id", gender: "M",
     age: 30, age_band: "28-34", brands: ["carnaval_of_screams", "get_real"],
     wa_opt_in: false, email_opt_in: true, segments: seg({ multi_brand: true, reachable_email: true }) },
-  { ...base, id: "3", full_name: "Dewi Utami", phone_e164: "+628333", gender: "F",
+  { ...base, id: "3", full_name: "Dewi Utami", phone_e164: "+628333", email: "dewi@x.id", gender: "F",
     age: 21, age_band: "20-23", brands: ["get_real"],
     wa_opt_in: true, email_opt_in: true, segments: seg({ reachable_wa: true, reachable_email: true }) },
 ];
@@ -63,12 +63,16 @@ test("multiple segments must all hold", () => {
   assert.equal(filterPeople(people, { segments: ["reachable_wa", "reachable_email"] }).length, 1);
 });
 
-test("consent is a hard gate, not a preference", () => {
-  const wa = filterPeople(people, { reachable: "wa" });
-  assert.deepEqual(wa.map((p) => p.id), ["1", "3"]);
-  assert.ok(wa.every((p) => p.wa_opt_in), "a non-opted-in person must be impossible to include");
-  // Even when another filter would have selected them.
-  assert.equal(filterPeople(people, { reachable: "wa", genders: ["M"] }).length, 0);
+test("reachable means having contact details for the channel, not an opt-in", () => {
+  const noPhone = { ...people[1], id: "4", phone_e164: "", email: null };
+  const all = [...people, noPhone];
+  assert.deepEqual(filterPeople(all, { reachable: "wa" }).map((p) => p.id), ["1", "2", "3"]);
+  assert.deepEqual(filterPeople(all, { reachable: "email" }).map((p) => p.id), ["2", "3"]);
+  assert.deepEqual(reachability(all), { total: 4, wa: 3, email: 2 });
+});
+
+test("reachable still composes with other filters", () => {
+  assert.equal(filterPeople(people, { reachable: "wa", genders: ["M"] }).length, 1);
 });
 
 test("search matches name, email and phone", () => {
@@ -78,5 +82,5 @@ test("search matches name, email and phone", () => {
 });
 
 test("reachability reports the channel gap, not the total", () => {
-  assert.deepEqual(reachability(people), { total: 3, wa: 2, email: 2 });
+  assert.deepEqual(reachability(people), { total: 3, wa: 3, email: 2 });
 });

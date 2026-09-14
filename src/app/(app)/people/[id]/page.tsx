@@ -59,15 +59,15 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           ) : null}
         </section>
 
-        {/* ---------------------------------------------- consent */}
+        {/* ---------------------------------------------- contact */}
         <section className="card p-4">
-          <h2 className="text-xs text-muted mb-2">Consent</h2>
+          <h2 className="text-xs text-muted mb-2">Contact</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <Row label="WhatsApp">
-              {p.wa_opt_in ? "Opted in" : <span className="text-muted">No consent — cannot be messaged</span>}
+              {p.phone_e164 ? "Reachable" : <span className="text-muted">No phone number</span>}
             </Row>
             <Row label="Email">
-              {p.email_opt_in ? "Opted in" : <span className="text-muted">No consent — cannot be messaged</span>}
+              {p.email ? "Reachable" : <span className="text-muted">No email address</span>}
             </Row>
           </dl>
           <h2 className="text-xs text-muted mb-2 mt-4">Behaviour</h2>

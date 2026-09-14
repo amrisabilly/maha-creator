@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     if (!template) return NextResponse.json({ error: "Unknown template" }, { status: 400 });
 
     // The audience is who matched; recipients are who may actually be messaged.
-    // Consent is enforced here, at the query, not in the UI (PRD §9.1) — so the
+    // Only people with contact details for this channel are sent to — so the
     // gap between these two numbers stays visible in the delivery report.
     const audience = filterPeople(people, filter);
     const recipients = filterPeople(people, { ...filter, reachable: channel })

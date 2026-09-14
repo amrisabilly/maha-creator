@@ -2,8 +2,8 @@ import type { Filters, Person } from "./types.ts";
 
 /**
  * Audience filtering (PRD §7). Filters compose: every populated field narrows
- * the set. `reachable` is a hard consent gate — a person without the opt-in can
- * never appear in a reachable result, whatever else is selected.
+ * the set. `reachable` means the person can actually be contacted on that
+ * channel: a phone number for WhatsApp, an email address for email.
  */
 export function filterPeople(people: Person[], f: Filters): Person[] {
   const q = f.q?.trim().toLowerCase();
@@ -23,8 +23,8 @@ export function filterPeople(people: Person[], f: Filters): Person[] {
 
     if (f.segments?.length && !f.segments.every((s) => p.segments[s])) return false;
 
-    if (f.reachable === "wa" && !p.wa_opt_in) return false;
-    if (f.reachable === "email" && !p.email_opt_in) return false;
+    if (f.reachable === "wa" && !p.phone_e164) return false;
+    if (f.reachable === "email" && !p.email) return false;
 
     return true;
   });
@@ -34,7 +34,7 @@ export function filterPeople(people: Person[], f: Filters): Person[] {
 export function reachability(people: Person[]) {
   return {
     total: people.length,
-    wa: people.filter((p) => p.wa_opt_in).length,
-    email: people.filter((p) => p.email_opt_in).length,
+    wa: people.filter((p) => !!p.phone_e164).length,
+    email: people.filter((p) => !!p.email).length,
   };
 }

@@ -36,7 +36,7 @@ export function Composer({
   const template = templates.find((t) => t.id === templateId);
   const channelTemplates = templates.filter((t) => t.channel === channel);
 
-  // Reachable, not total — that gap is the number that matters (PRD §9.4).
+  // Reachable (has a phone / an email for this channel), not total.
   const recipients = channel === "wa" ? reach.wa : reach.email;
   const cost = estimateCost({ recipients, channel, category: template?.category });
   const mustType = needsTypedConfirmation(cost.idr);
@@ -124,8 +124,8 @@ export function Composer({
           </div>
           {audience.length > recipients ? (
             <p className="text-xs text-muted mt-2">
-              {num(audience.length - recipients)} people match your filters but have not
-              consented on this channel, so they cannot be included.
+              {num(audience.length - recipients)} people match your filters but have no{" "}
+              {channel === "wa" ? "phone number" : "email address"}, so they cannot be included.
             </p>
           ) : null}
         </Step>

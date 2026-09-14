@@ -104,6 +104,6 @@ export type Filters = {
   excludeBrands?: string[];
   segments?: Segment[];
   bands?: Band[];
-  /** Hard channel filter. Consent is enforced here, not in the UI. */
+  /** Only people who can be contacted on this channel (has a phone / an email). */
   reachable?: "wa" | "email" | null;
 };
