@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { EventRow } from "@/lib/types";
 import { num } from "@/components/ui";
+import { EventForm } from "@/components/event-form";
 
 type Preview = {
   filename: string;
@@ -15,13 +16,17 @@ type Preview = {
   demographics_failures: { row: number; reason: string }[];
 };
 
-export function Importer({ events }: { events: EventRow[] }) {
+export function Importer({ events: initialEvents }: { events: EventRow[] }) {
+  const [events, setEvents] = useState(initialEvents);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [eventId, setEventId] = useState("");
+  const [creatingEvent, setCreatingEvent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ newPeople: number; matchedPeople: number } | null>(null);
+
+  const brands = useMemo(() => [...new Set(events.map((e) => e.brand).filter(Boolean))].sort(), [events]);
 
   async function choose(f: File | null) {
     setFile(f); setPreview(null); setDone(null); setError(null);
@@ -151,11 +156,33 @@ export function Importer({ events }: { events: EventRow[] }) {
 
           <section className="mt-6 border-t border-line pt-4">
             <label className="block text-xs text-muted mb-1" htmlFor="event">Import into</label>
-            <select id="event" value={eventId} onChange={(e) => setEventId(e.target.value)}
-                    className="max-w-sm">
-              <option value="">Choose an event…</option>
-              {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
+            {!creatingEvent ? (
+              <>
+                <div className="flex items-center gap-3">
+                  <select id="event" value={eventId} onChange={(e) => setEventId(e.target.value)}
+                          className="max-w-sm">
+                    <option value="">Choose an event…</option>
+                    {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                  </select>
+                  <button type="button" onClick={() => setCreatingEvent(true)}
+                          className="text-xs text-signal underline whitespace-nowrap">
+                    + New event
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="max-w-xl">
+                <EventForm
+                  brands={brands}
+                  onCancel={() => setCreatingEvent(false)}
+                  onCreated={(ev) => {
+                    setEvents((prev) => [...prev, { ...ev, brand: "", edition: null, event_date: "", city: null }]);
+                    setEventId(ev.id);
+                    setCreatingEvent(false);
+                  }}
+                />
+              </div>
+            )}
             <button
               type="button"
               disabled={!eventId || busy}

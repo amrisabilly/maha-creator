@@ -22,20 +22,40 @@ export async function setTierPrice(tierId: string, priceIdr: number | null): Pro
   return { ok: true };
 }
 
-export async function createEvent(form: FormData): Promise<ActionResult> {
+export type CreateEventResult =
+  | { ok: true; event: { id: string; name: string } }
+  | { ok: false; error: string };
+
+/** Brand is free text on purpose (PRD §7.1): a new category needs no code change. */
+export async function createEvent(form: FormData): Promise<CreateEventResult> {
   const db = await createClient();
   if (!db) return { ok: false, error: NO_DB };
 
-  const { error } = await db.from("events").insert({
-    brand: String(form.get("brand") ?? "").trim(),
-    name: String(form.get("name") ?? "").trim(),
+  const name = String(form.get("name") ?? "").trim();
+  const brand = String(form.get("brand") ?? "").trim();
+  const event_date = String(form.get("event_date") ?? "").trim();
+  if (!name) return { ok: false, error: "Give the event a name." };
+  if (!brand) return { ok: false, error: "Give the event a category." };
+  if (!event_date) return { ok: false, error: "Give the event a date." };
+
+  const { data, error } = await db.from("events").insert({
+    brand,
+    name,
     edition: String(form.get("edition") ?? "").trim() || null,
-    event_date: String(form.get("event_date") ?? ""),
+    event_date,
     city: String(form.get("city") ?? "").trim() || null,
-  });
-  if (error) return { ok: false, error: error.message };
+  }).select("id, name").single();
+  if (error) {
+    // events(brand, name) is unique — a friendlier message than the raw constraint error.
+    if (error.code === "23505") {
+      return { ok: false, error: `An event named "${name}" already exists in that category.` };
+    }
+    return { ok: false, error: error.message };
+  }
+
   revalidatePath("/events");
-  return { ok: true };
+  revalidatePath("/import");
+  return { ok: true, event: data };
 }
 
 /**

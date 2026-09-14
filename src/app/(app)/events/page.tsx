@@ -2,6 +2,7 @@ import { getEvents, getOrders, getPricingStatus, getTickets, getTiers, isDemo } 
 import { BRAND_LABEL } from "@/lib/types";
 import { DemoBanner, PageHeader, date, idr, num } from "@/components/ui";
 import { TierPrices } from "@/components/tier-prices";
+import { NewEventPanel } from "@/components/new-event-panel";
 
 export default async function EventsPage() {
   const [events, tiers, orders, tickets, pricing] = await Promise.all([
@@ -30,6 +31,10 @@ export default async function EventsPage() {
         </span>
       </PageHeader>
       {isDemo ? <DemoBanner /> : null}
+
+      <div className="mb-6">
+        <NewEventPanel brands={[...new Set(events.map((e) => e.brand))].sort()} />
+      </div>
 
       {!pricing.complete ? (
         <p className="card px-4 py-3 mb-6 text-xs">
