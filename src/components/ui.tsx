@@ -159,3 +159,13 @@ export function ScoreGauge({ score, band, size = 132 }: {
     </div>
   );
 }
+
+/** A quiet inline spinner — used wherever the operator is waiting on a request. */
+export function Spinner({ className = "" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`inline-block w-3.5 h-3.5 rounded-full border-2 border-line border-t-signal animate-spin ${className}`}
+    />
+  );
+}

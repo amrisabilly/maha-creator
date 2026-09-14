@@ -2,8 +2,9 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { EventRow } from "@/lib/types";
-import { num } from "@/components/ui";
+import { Spinner, num } from "@/components/ui";
 import { EventForm } from "@/components/event-form";
+import { Toast } from "@/components/toast";
 
 type Preview = {
   filename: string;
@@ -22,35 +23,42 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [eventId, setEventId] = useState("");
   const [creatingEvent, setCreatingEvent] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"preview" | "commit" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ newPeople: number; matchedPeople: number } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const brands = useMemo(() => [...new Set(events.map((e) => e.brand).filter(Boolean))].sort(), [events]);
 
   async function choose(f: File | null) {
     setFile(f); setPreview(null); setDone(null); setError(null);
     if (!f) return;
-    setBusy(true);
+    setBusy("preview");
     const body = new FormData();
     body.set("file", f);
     const res = await fetch("/api/import/preview", { method: "POST", body });
     const json = await res.json();
-    setBusy(false);
+    setBusy(null);
     if (!res.ok) setError(json.error);
     else setPreview(json);
   }
 
   async function commit() {
     if (!file || !eventId) return;
-    setBusy(true); setError(null);
+    setBusy("commit"); setError(null);
     const body = new FormData();
     body.set("file", file);
     const res = await fetch(`/api/import/commit?eventId=${eventId}`, { method: "POST", body });
     const json = await res.json();
-    setBusy(false);
-    if (!res.ok) setError(json.error);
-    else setDone(json);
+    setBusy(null);
+    if (!res.ok) {
+      setError(json.error);
+    } else {
+      setDone(json);
+      setNotice(
+        `Import complete — ${num(json.newPeople)} new, ${num(json.matchedPeople)} matched`,
+      );
+    }
   }
 
   const skipped = preview ? preview.errors.length : 0;
@@ -90,18 +98,25 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
       </section>
 
       <label
-        className="card border border-dashed border-line p-8 text-center cursor-pointer hover:border-signal block"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => { e.preventDefault(); choose(e.dataTransfer.files[0] ?? null); }}
+        className={`card border border-dashed border-line p-8 text-center block ${
+          busy ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:border-signal"
+        }`}
+        onDragOver={(e) => { if (!busy) e.preventDefault(); }}
+        onDrop={(e) => { e.preventDefault(); if (!busy) choose(e.dataTransfer.files[0] ?? null); }}
       >
-        <input type="file" accept=".xlsx" className="hidden"
+        <input type="file" accept=".xlsx" className="hidden" disabled={!!busy}
                onChange={(e) => choose(e.target.files?.[0] ?? null)} />
         <span className="text-muted">
           {file ? file.name : "Drop an Artatix .xlsx export here, or click to choose"}
         </span>
       </label>
 
-      {busy ? <p className="text-muted mt-4">Working…</p> : null}
+      {busy ? (
+        <p className="flex items-center gap-2 text-muted mt-4">
+          <Spinner />
+          {busy === "preview" ? "Reading the file…" : `Importing ${num(preview?.stats.rows_imported)} rows…`}
+        </p>
+      ) : null}
 
       {error ? (
         <p className="card px-4 py-3 mt-4 text-danger">{error}</p>
@@ -194,15 +209,18 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
             ) : null}
             <button
               type="button"
-              disabled={!eventId || busy}
+              disabled={!eventId || !!busy}
               onClick={commit}
-              className="rounded-full bg-ink text-paper px-4 py-2 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
+              className="inline-flex items-center gap-2 rounded-full bg-ink text-paper px-4 py-2 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
             >
+              {busy === "commit" ? <Spinner className="border-paper/30 border-t-paper" /> : null}
               Import {num(preview.stats.rows_imported)} rows
             </button>
           </section>
         </>
       ) : null}
+
+      {notice ? <Toast message={notice} onClose={() => setNotice(null)} /> : null}
 
       {done ? (
         <section className="mt-6 card p-4">
