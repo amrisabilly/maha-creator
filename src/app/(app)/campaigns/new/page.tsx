@@ -1,4 +1,5 @@
-import { getEvents, getPeople, getTemplates, isDemo } from "@/lib/data";
+import { getEvents, getOrders, getPeople, getTemplates, getTickets, getTiers, isDemo } from "@/lib/data";
+import { latestTierByPerson } from "@/lib/campaign";
 import { emailConfigured, waConfigured } from "@/lib/send";
 import type { Filters } from "@/lib/types";
 import { DemoBanner, PageHeader } from "@/components/ui";
@@ -9,9 +10,10 @@ export default async function NewCampaignPage({
 }: {
   searchParams: Promise<{ filter?: string }>;
 }) {
-  const [people, templates, events, sp] = await Promise.all([
-    getPeople(), getTemplates(), getEvents(), searchParams,
+  const [people, templates, events, sp, orders, tickets, tiers] = await Promise.all([
+    getPeople(), getTemplates(), getEvents(), searchParams, getOrders(), getTickets(), getTiers(),
   ]);
+  const tierOf = Object.fromEntries(latestTierByPerson(orders, tickets, tiers));
 
   // The people screen can hand over an audience it already built.
   let initial: Filters = {};
@@ -37,7 +39,7 @@ export default async function NewCampaignPage({
           needs the provider credentials in <code>Settings</code>.
         </p>
       ) : null}
-      <Composer people={people} templates={templates} events={events} initial={initial} />
+      <Composer people={people} templates={templates} events={events} initial={initial} tierOf={tierOf} />
     </>
   );
 }

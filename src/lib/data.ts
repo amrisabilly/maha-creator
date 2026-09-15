@@ -30,7 +30,7 @@ type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>;
  * Supabase returns at most 1000 rows per request and truncates silently, so
  * every unbounded read pages through with a stable order.
  */
-async function selectAll<T>(db: Db, table: string, orderBy: string): Promise<T[]> {
+export async function selectAll<T>(db: Db, table: string, orderBy: string): Promise<T[]> {
   const PAGE = 1000;
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {

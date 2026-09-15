@@ -15,10 +15,13 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
 }
 
 export function Composer({
-  people, templates, events, initial,
+  people, templates, events, initial, tierOf,
 }: {
   people: Person[]; templates: Template[]; events: EventRow[]; initial: Filters;
+  tierOf: Record<string, string>;
 }) {
+  const [testTo, setTestTo] = useState("");
+  const [testMsg, setTestMsg] = useState<string | null>(null);
   const [f, setF] = useState<Filters>(initial);
   const [channel, setChannel] = useState<"wa" | "email">("wa");
   const [templateId, setTemplateId] = useState("");
@@ -43,13 +46,24 @@ export function Composer({
   const confirmed = !mustType || typed.trim().toUpperCase() === "SEND";
 
   const sample = filterPeople(people, { ...f, reachable: channel })[0];
-  const preview = template
-    ? mergeFields(template.body, {
-        name: sample?.full_name.split(" ")[0] ?? "there",
-        event: eventName,
-        tier: "The Sun",
-      })
-    : "";
+  const sampleVars = {
+    name: sample?.full_name.split(" ")[0] ?? "there",
+    event: eventName,
+    tier: (sample && tierOf[sample.id]) ?? "",
+  };
+  const preview = template ? mergeFields(template.body, sampleVars) : "";
+
+  async function sendTest() {
+    setBusy(true); setTestMsg(null);
+    const res = await fetch("/api/campaigns/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filter: f, templateId, channel, name: name || "Untitled", eventName, testTo }),
+    });
+    const json = await res.json();
+    setBusy(false);
+    setTestMsg(res.ok ? `Test sent to ${testTo}.` : json.error);
+  }
 
   async function send(dryRun: boolean) {
     setBusy(true); setError(null); setResult(null);
@@ -178,10 +192,25 @@ export function Composer({
                 {template.subject ? (
                   <div className="mb-1">
                     <span className="text-muted text-xs">Subject: </span>
-                    {mergeFields(template.subject, { name: sample?.full_name.split(" ")[0] ?? "there", event: eventName, tier: "The Sun" })}
+                    {mergeFields(template.subject, sampleVars)}
                   </div>
                 ) : null}
                 <p className="whitespace-pre-wrap">{preview}</p>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-2 mb-4">
+                <div className="flex-1 min-w-48 max-w-xs">
+                  <label className="block text-xs text-muted mb-1" htmlFor="test-to">
+                    Send a test to yourself first
+                  </label>
+                  <input id="test-to" value={testTo} onChange={(e) => setTestTo(e.target.value)}
+                         placeholder={channel === "wa" ? "+62812…" : "you@mahacreators.com"} />
+                </div>
+                <button type="button" disabled={busy || !testTo.trim()} onClick={sendTest}
+                        className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
+                  Send test
+                </button>
+                {testMsg ? <p className="text-xs w-full">{testMsg}</p> : null}
               </div>
 
               {mustType ? (
@@ -217,6 +246,7 @@ export function Composer({
               </p>
               <p className="tnum">
                 audience {num(result.audience as number)} · recipients {num(result.recipients as number)}
+                {result.optedOut ? ` · opted out ${num(result.optedOut as number)}` : ""}
                 {!result.dryRun ? ` · sent ${num(result.sent as number)} · failed ${num(result.failed as number)}` : ""}
               </p>
               {!result.persisted ? (

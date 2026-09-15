@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyDbError } from "@/lib/db-error";
 import { chunk } from "@/lib/chunk";
+import { normalizePhone } from "@/lib/artatix/phone";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -123,6 +124,83 @@ export async function deleteEvent(id: string): Promise<ActionResult> {
   });
   revalidatePath("/events");
   revalidatePath("/import");
+  return { ok: true };
+}
+
+export async function saveTemplate(id: string | null, form: FormData): Promise<ActionResult> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+
+  const s = (k: string) => String(form.get(k) ?? "").trim();
+  const channel = s("channel");
+  if (channel !== "wa" && channel !== "email") return { ok: false, error: "Pick a channel." };
+  const wa = channel === "wa";
+  const row = {
+    channel,
+    name: s("name"),
+    category: s("category") === "utility" ? "utility" : "marketing",
+    meta_template_id: wa ? s("meta_template_id") || null : null,
+    meta_status: wa ? s("meta_status") || "pending" : null,
+    language: s("language") || "id",
+    subject: wa ? null : s("subject") || null,
+    body: s("body"),
+  };
+  if (!row.name || !row.body) return { ok: false, error: "A template needs a name and a body." };
+  if (wa && !row.meta_template_id) return { ok: false, error: "Enter the template name from WhatsApp Manager." };
+  if (!wa && !row.subject) return { ok: false, error: "An email template needs a subject." };
+
+  const { error } = id
+    ? await db.from("campaign_templates").update(row).eq("id", id)
+    : await db.from("campaign_templates").insert(row);
+  if (error) return { ok: false, error: friendlyDbError(error).message };
+
+  revalidatePath("/settings");
+  revalidatePath("/campaigns/new");
+  return { ok: true };
+}
+
+export async function deleteTemplate(id: string): Promise<ActionResult> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+
+  const { error } = await db.from("campaign_templates").delete().eq("id", id);
+  if (error) {
+    if (error.code === "23503") {
+      return { ok: false, error: "A past campaign used this template, so it's kept for the send history." };
+    }
+    return { ok: false, error: friendlyDbError(error).message };
+  }
+  revalidatePath("/settings");
+  revalidatePath("/campaigns/new");
+  return { ok: true };
+}
+
+/**
+ * Someone replied STOP / unsubscribe. Consent events are append-only, so this
+ * adds a withdrawal; the send route skips anyone whose latest event is one.
+ */
+export async function recordOptOut(contact: string, channel: "wa" | "email"): Promise<ActionResult> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+
+  const isEmail = contact.includes("@");
+  const phone = isEmail ? null : normalizePhone(contact);
+  if (!isEmail && !phone) return { ok: false, error: `"${contact}" isn't a phone number or an email.` };
+
+  const query = db.from("people").select("id");
+  const { data: people, error: findError } = isEmail
+    ? await query.ilike("email", contact.replace(/[%_\\]/g, "\\$&"))
+    : await query.eq("phone_e164", phone!);
+  if (findError) return { ok: false, error: findError.message };
+  if (!people?.length) return { ok: false, error: `No one in the database has ${contact}.` };
+
+  const { error } = await db.from("consent_events").insert(
+    people.map((p) => ({ person_id: p.id, channel, granted: false, source: "operator: unsubscribe request" })),
+  );
+  if (error) return { ok: false, error: friendlyDbError(error).message };
+
+  await db.from("audit_log").insert({ action: "opt_out", detail: { channel }, row_count: people.length });
+  revalidatePath("/settings");
   return { ok: true };
 }
 

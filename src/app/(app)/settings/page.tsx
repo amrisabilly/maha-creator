@@ -5,6 +5,8 @@ import { CONFIRM_THRESHOLD_IDR, USD_IDR } from "@/lib/cost";
 import { DemoBanner, PageHeader, Table, Td, Th, date, idr } from "@/components/ui";
 import { DeletePerson } from "@/components/delete-person";
 import { DeleteImportBatch } from "@/components/delete-import-batch";
+import { TemplateLibrary } from "@/components/template-library";
+import { OptOut } from "@/components/opt-out";
 
 export default async function SettingsPage() {
   const db = await createClient();
@@ -57,29 +59,17 @@ export default async function SettingsPage() {
 
       <section className="mb-8">
         <h2 className="text-xs text-muted mb-2">Template library</h2>
-        <Table>
-          <thead>
-            <tr><Th>Name</Th><Th>Channel</Th><Th>Category</Th><Th>Meta status</Th><Th>Meta id</Th></tr>
-          </thead>
-          <tbody>
-            {templates.map((t) => (
-              <tr key={t.id}>
-                <Td>{t.name}</Td>
-                <Td>{t.channel === "wa" ? "WhatsApp" : "Email"}</Td>
-                <Td>{t.category ?? "—"}</Td>
-                <Td>
-                  <span className={t.meta_status === "approved" ? "" : "text-signal"}>
-                    {t.meta_status ?? "not submitted"}
-                  </span>
-                </Td>
-                <Td>{t.meta_template_id ?? "—"}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-        <p className="text-xs text-muted mt-1">
-          Marketing templates must be approved by Meta before they can be sent.
+        <TemplateLibrary templates={templates} />
+      </section>
+
+      <section className="mb-8">
+        <h2 className="text-xs text-muted mb-2">Opt-outs</h2>
+        <p className="text-xs text-muted mb-2 max-w-xl">
+          When someone replies STOP or asks to unsubscribe, record it here and they&apos;re skipped
+          on that channel from the next send. WhatsApp&apos;s own &ldquo;Stop promotions&rdquo; button
+          is enforced by Meta automatically.
         </p>
+        <OptOut />
       </section>
 
       <section className="mb-8">

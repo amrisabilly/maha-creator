@@ -5,13 +5,6 @@
 // Email goes through Resend — never our own SMTP.
 import { Resend } from "resend";
 
-export type Recipient = {
-  person_id: string;
-  name: string;
-  phone_e164: string;
-  email: string | null;
-};
-
 export type SendResult = {
   person_id: string;
   status: "sent" | "failed" | "dry_run";
@@ -31,13 +24,21 @@ export function mergeFields(body: string, vars: Record<string, string>) {
   return body.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
 }
 
-/** Positional {{1}},{{2}}… parameters, in the order Meta approved the template. */
+/**
+ * Meta templates take positional {{1}},{{2}}… parameters. Our template body is
+ * written with named fields in the same order as the approved text, so
+ * "Halo {{name}}, tiket {{event}}" sends [name, event].
+ */
+export function waParams(body: string, vars: Record<string, string>) {
+  return [...body.matchAll(/\{\{(\w+)\}\}/g)].map(([, k]) => vars[k] || "-");
+}
+
 export async function sendWhatsApp(
   to: string,
   templateName: string,
   language: string,
   params: string[],
-): Promise<SendResult["provider_id"]> {
+): Promise<string | undefined> {
   const res = await fetch(`https://graph.facebook.com/v21.0/${WA_PHONE_ID}/messages`, {
     method: "POST",
     headers: {
@@ -63,14 +64,33 @@ export async function sendWhatsApp(
   return json?.messages?.[0]?.id;
 }
 
-export async function sendEmail(to: string, subject: string, body: string) {
-  const resend = new Resend(RESEND_KEY);
-  const { data, error } = await resend.emails.send({
+// The reply-to mailbox doubles as the unsubscribe address.
+const REPLY_TO = process.env.EMAIL_REPLY_TO || EMAIL_FROM.match(/<([^>]+)>/)?.[1] || EMAIL_FROM;
+
+export type Email = { to: string; subject: string; body: string };
+
+function toResend(e: Email) {
+  return {
     from: EMAIL_FROM,
-    to,
-    subject,
-    text: body,
-  });
+    to: e.to,
+    replyTo: REPLY_TO,
+    subject: e.subject,
+    text: `${e.body}\n\n—\nTidak ingin menerima email ini lagi? Balas dengan "STOP".`,
+    // ponytail: mailto unsubscribe, operator records it under Settings → Opt-outs.
+    // A one-click HTTPS endpoint needs a service-role key; add it past Gmail's 5k/day bulk line.
+    headers: { "List-Unsubscribe": `<mailto:${REPLY_TO}?subject=unsubscribe>` },
+  };
+}
+
+export async function sendEmail(e: Email) {
+  const { data, error } = await new Resend(RESEND_KEY).emails.send(toResend(e));
   if (error) throw new Error(error.message);
   return data?.id;
+}
+
+/** Up to 100 emails in one Resend call. All succeed or all fail. */
+export async function sendEmailBatch(emails: Email[]) {
+  const { data, error } = await new Resend(RESEND_KEY).batch.send(emails.map(toResend));
+  if (error) throw new Error(error.message);
+  return data?.data.map((d) => d.id) ?? [];
 }
