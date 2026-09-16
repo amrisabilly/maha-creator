@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getEvents, getOrders, getPricingStatus, getTickets, getTiers, isDemo } from "@/lib/data";
 import { BRAND_LABEL } from "@/lib/types";
 import { DemoBanner, PageHeader, date, idr, num } from "@/components/ui";
@@ -82,7 +83,10 @@ export default async function EventsPage() {
               }
               meta={
                 <p className="text-xs text-muted tnum whitespace-nowrap pt-0.5">
-                  {num(buyers)} buyers · {num(ticketCount)} tickets · {idr(revenue)}
+                  <Link href={`/people?event=${e.id}`} className="underline hover:text-ink">
+                    {num(buyers)} buyers
+                  </Link>
+                  {" "}· {num(ticketCount)} tickets · {idr(revenue)}
                 </p>
               }
               actions={<EventActions event={e} brands={brands} />}

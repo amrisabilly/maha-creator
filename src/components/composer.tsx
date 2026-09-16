@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { filterPeople, reachability } from "@/lib/filter";
 import { estimateCost, needsTypedConfirmation } from "@/lib/cost";
 import { mergeFields } from "@/lib/send";
@@ -15,10 +16,10 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
 }
 
 export function Composer({
-  people, templates, events, initial, tierOf,
+  people, templates, events, initial, tierOf, scored,
 }: {
   people: Person[]; templates: Template[]; events: EventRow[]; initial: Filters;
-  tierOf: Record<string, string>;
+  tierOf: Record<string, string>; scored: boolean;
 }) {
   const [testTo, setTestTo] = useState("");
   const [testMsg, setTestMsg] = useState<string | null>(null);
@@ -34,6 +35,23 @@ export function Composer({
 
   const brands = useMemo(() => [...new Set(people.flatMap((p) => p.brands))].sort(), [people]);
   const audience = useMemo(() => filterPeople(people, f), [people, f]);
+
+  /** What each box would leave, counted with its own group ignored. */
+  const facets = useMemo(() => {
+    const without = (k: keyof Filters) => filterPeople(people, { ...f, [k]: undefined });
+    const brand = without("brands"), exBrand = without("excludeBrands");
+    const ev = without("events"), exEv = without("excludeEvents");
+    const band = without("bands"), age = without("ageBands"), seg = without("segments");
+    return {
+      brand: (b: string) => brand.filter((p) => p.brands.includes(b)).length,
+      exBrand: (b: string) => exBrand.filter((p) => !p.brands.includes(b)).length,
+      event: (id: string) => ev.filter((p) => p.event_ids?.includes(id)).length,
+      exEvent: (id: string) => exEv.filter((p) => !p.event_ids?.includes(id)).length,
+      band: (b: Band) => band.filter((p) => p.band === b).length,
+      age: (b: AgeBand) => age.filter((p) => p.age_band === b).length,
+      segment: (sg: Segment) => seg.filter((p) => p.segments[sg]).length,
+    };
+  }, [people, f]);
   const reach = useMemo(() => reachability(audience), [audience]);
 
   const template = templates.find((t) => t.id === templateId);
@@ -46,6 +64,9 @@ export function Composer({
   const confirmed = !mustType || typed.trim().toUpperCase() === "SEND";
 
   const sample = filterPeople(people, { ...f, reachable: channel })[0];
+  // Once a real send has gone out, the same audience is still loaded and the
+  // button would happily send it all over again. Close the flow instead.
+  const sentAlready = Boolean(result && !result.dryRun && !result.test);
   const sampleVars = {
     name: sample?.full_name.split(" ")[0] ?? "there",
     event: eventName,
@@ -84,33 +105,47 @@ export function Composer({
         {/* -------------------------------------------- 1. audience */}
         <Step n={1} title="Build the audience">
           <div className="grid sm:grid-cols-2 gap-4 text-xs">
-            <Group label="Attended">
+            <Group label="Attended (category)">
               {brands.map((b) => (
-                <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.brands?.includes(b)}
+                <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.brands?.includes(b)} count={facets.brand(b)}
                   onChange={() => setF({ ...f, brands: toggle(f.brands, b) })} />
               ))}
             </Group>
-            <Group label="Never attended">
+            <Group label="Never attended (category)">
               {brands.map((b) => (
-                <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.excludeBrands?.includes(b)}
+                <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
                   onChange={() => setF({ ...f, excludeBrands: toggle(f.excludeBrands, b) })} />
               ))}
             </Group>
-            <Group label="Buying power">
-              {BANDS.map((b) => (
-                <Check key={b} label={BAND_LABEL[b]} on={!!f.bands?.includes(b)}
-                  onChange={() => setF({ ...f, bands: toggle(f.bands, b) as Band[] })} />
+            <Group label="Bought this event">
+              {events.map((e) => (
+                <Check key={e.id} label={e.name} on={!!f.events?.includes(e.id)} count={facets.event(e.id)}
+                  onChange={() => setF({ ...f, events: toggle(f.events, e.id) })} />
               ))}
             </Group>
+            <Group label="Did not buy this event">
+              {events.map((e) => (
+                <Check key={e.id} label={e.name} on={!!f.excludeEvents?.includes(e.id)} count={facets.exEvent(e.id)}
+                  onChange={() => setF({ ...f, excludeEvents: toggle(f.excludeEvents, e.id) })} />
+              ))}
+            </Group>
+            {scored ? (
+              <Group label="Buying power">
+                {BANDS.map((b) => (
+                  <Check key={b} label={BAND_LABEL[b]} on={!!f.bands?.includes(b)} count={facets.band(b)}
+                    onChange={() => setF({ ...f, bands: toggle(f.bands, b) as Band[] })} />
+                ))}
+              </Group>
+            ) : null}
             <Group label="Age">
               {AGE_BANDS.map((b) => (
-                <Check key={b} label={b} on={!!f.ageBands?.includes(b)}
+                <Check key={b} label={b} on={!!f.ageBands?.includes(b)} count={facets.age(b)}
                   onChange={() => setF({ ...f, ageBands: toggle(f.ageBands, b) as AgeBand[] })} />
               ))}
             </Group>
             <Group label="Behaviour">
               {SEGMENTS.filter((s) => !s.startsWith("reachable")).map((s) => (
-                <Check key={s} label={SEGMENT_LABEL[s]} on={!!f.segments?.includes(s)}
+                <Check key={s} label={SEGMENT_LABEL[s]} on={!!f.segments?.includes(s)} count={facets.segment(s)}
                   onChange={() => setF({ ...f, segments: toggle(f.segments, s) as Segment[] })} />
               ))}
             </Group>
@@ -206,7 +241,7 @@ export function Composer({
                   <input id="test-to" value={testTo} onChange={(e) => setTestTo(e.target.value)}
                          placeholder={channel === "wa" ? "+62812…" : "you@mahacreators.com"} />
                 </div>
-                <button type="button" disabled={busy || !testTo.trim()} onClick={sendTest}
+                <button type="button" disabled={busy || sentAlready || !testTo.trim()} onClick={sendTest}
                         className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
                   Send test
                 </button>
@@ -223,17 +258,34 @@ export function Composer({
                 </div>
               ) : null}
 
-              <div className="flex gap-2">
-                <button type="button" disabled={busy || !recipients} onClick={() => send(true)}
-                        className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
-                  Dry run
-                </button>
-                <button type="button" disabled={busy || !recipients || !confirmed}
-                        onClick={() => send(false)}
-                        className="border border-signal text-signal px-3 py-1.5 hover:bg-signal hover:text-paper disabled:opacity-40">
-                  Send to {num(recipients)}
-                </button>
-              </div>
+              {sentAlready ? (
+                <div className="flex flex-wrap gap-4 text-xs">
+                  <span className="text-muted">
+                    This campaign has been sent. Sending again would message everyone twice.
+                  </span>
+                  {result?.campaignId ? (
+                    <Link href={`/campaigns/${result.campaignId}`} className="underline">
+                      See who it reached
+                    </Link>
+                  ) : null}
+                  <button type="button" className="underline"
+                          onClick={() => { setResult(null); setTyped(""); setTestMsg(null); }}>
+                    Compose another send
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button type="button" disabled={busy || !recipients} onClick={() => send(true)}
+                          className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
+                    Dry run
+                  </button>
+                  <button type="button" disabled={busy || !recipients || !confirmed}
+                          onClick={() => send(false)}
+                          className="border border-signal text-signal px-3 py-1.5 hover:bg-signal hover:text-paper disabled:opacity-40">
+                    Send to {num(recipients)}
+                  </button>
+                </div>
+              )}
             </>
           )}
 
@@ -315,11 +367,14 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Check({ label, on, onChange }: { label: string; on: boolean; onChange: () => void }) {
+function Check({ label, on, count, onChange }: {
+  label: string; on: boolean; count?: number; onChange: () => void;
+}) {
   return (
-    <label className="flex items-center gap-2 cursor-pointer">
+    <label className={`flex items-center gap-2 cursor-pointer ${count === 0 && !on ? "opacity-40" : ""}`}>
       <input type="checkbox" checked={on} onChange={onChange} className="w-3 h-3 accent-[var(--signal)]" />
-      <span className={on ? "text-ink" : "text-muted"}>{label}</span>
+      <span className={`truncate ${on ? "text-ink" : "text-muted"}`}>{label}</span>
+      {count === undefined ? null : <span className="ml-auto tnum text-muted shrink-0">{num(count)}</span>}
     </label>
   );
 }

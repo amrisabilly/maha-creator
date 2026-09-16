@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 const COLUMNS = [
   "full_name", "phone_e164", "email", "age", "age_band", "gender",
   "province_name", "regency_name", "brands", "event_count", "order_count",
-  "score", "band", "wa_opt_in", "email_opt_in", "last_seen_at",
+  "score", "band", "total_price_idr", "first_order_at", "last_order_at",
 ] as const;
 
 function csvCell(v: unknown): string {

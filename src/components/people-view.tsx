@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { filterPeople, reachability } from "@/lib/filter";
 import {
   AGE_BANDS, BANDS, BAND_LABEL, BRAND_LABEL, SEGMENTS, SEGMENT_LABEL,
-  type AgeBand, type Band, type Filters, type Person, type Segment,
+  type AgeBand, type Band, type EventRow, type Filters, type Person, type Segment,
 } from "@/lib/types";
 import { ScoreCell, num } from "@/components/ui";
 
@@ -17,7 +17,9 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
   return next.length ? next : undefined;
 }
 
-export function PeopleView({ people, initial }: { people: Person[]; initial: Filters }) {
+export function PeopleView({ people, initial, events, scored }: {
+  people: Person[]; initial: Filters; events: EventRow[]; scored: boolean;
+}) {
   const [f, setF] = useState<Filters>(initial);
   const [views, setViews] = useState<{ name: string; filter: Filters }[]>([]);
 
@@ -44,6 +46,29 @@ export function PeopleView({ people, initial }: { people: Person[]; initial: Fil
     [people],
   );
 
+  /**
+   * How many people each checkbox would leave — counted with that box's own
+   * group ignored, the way facet counts work. A filter that returns nobody used
+   * to look identical to one that returns everybody until you clicked it.
+   */
+  const facets = useMemo(() => {
+    const without = (k: keyof Filters) => filterPeople(people, { ...f, [k]: undefined });
+    const age = without("ageBands"), gender = without("genders");
+    const brand = without("brands"), exBrand = without("excludeBrands");
+    const ev = without("events"), exEv = without("excludeEvents");
+    const band = without("bands"), seg = without("segments");
+    return {
+      age: (b: AgeBand) => age.filter((p) => p.age_band === b).length,
+      gender: (g: "M" | "F") => gender.filter((p) => p.gender === g).length,
+      brand: (b: string) => brand.filter((p) => p.brands.includes(b)).length,
+      exBrand: (b: string) => exBrand.filter((p) => !p.brands.includes(b)).length,
+      event: (id: string) => ev.filter((p) => p.event_ids?.includes(id)).length,
+      exEvent: (id: string) => exEv.filter((p) => !p.event_ids?.includes(id)).length,
+      band: (b: Band) => band.filter((p) => p.band === b).length,
+      segment: (s: Segment) => seg.filter((p) => p.segments[s]).length,
+    };
+  }, [people, f]);
+
   const parentRef = useRef<HTMLDivElement>(null);
   const virt = useVirtualizer({
     count: rows.length,
@@ -55,6 +80,7 @@ export function PeopleView({ people, initial }: { people: Person[]; initial: Fil
   const active =
     (f.q ? 1 : 0) + (f.ageBands?.length ?? 0) + (f.genders?.length ?? 0) +
     (f.provinces?.length ?? 0) + (f.brands?.length ?? 0) + (f.excludeBrands?.length ?? 0) +
+    (f.events?.length ?? 0) + (f.excludeEvents?.length ?? 0) +
     (f.segments?.length ?? 0) + (f.bands?.length ?? 0) + (f.reachable ? 1 : 0);
 
   return (
@@ -72,42 +98,62 @@ export function PeopleView({ people, initial }: { people: Person[]; initial: Fil
 
         <Group label="Age">
           {AGE_BANDS.map((b) => (
-            <Check key={b} label={b} on={!!f.ageBands?.includes(b)}
+            <Check key={b} label={b} on={!!f.ageBands?.includes(b)} count={facets.age(b)}
               onChange={() => setF({ ...f, ageBands: toggle(f.ageBands, b) as AgeBand[] })} />
           ))}
         </Group>
 
         <Group label="Gender">
-          <Check label="Female" on={!!f.genders?.includes("F")}
+          <Check label="Female" on={!!f.genders?.includes("F")} count={facets.gender("F")}
             onChange={() => setF({ ...f, genders: toggle(f.genders, "F") as ("M" | "F")[] })} />
-          <Check label="Male" on={!!f.genders?.includes("M")}
+          <Check label="Male" on={!!f.genders?.includes("M")} count={facets.gender("M")}
             onChange={() => setF({ ...f, genders: toggle(f.genders, "M") as ("M" | "F")[] })} />
         </Group>
 
-        <Group label="Attended">
+        <Group label="Attended (category)">
           {brands.map((b) => (
-            <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.brands?.includes(b)}
+            <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.brands?.includes(b)} count={facets.brand(b)}
               onChange={() => setF({ ...f, brands: toggle(f.brands, b) })} />
           ))}
         </Group>
 
-        <Group label="Never attended">
+        <Group label="Never attended (category)">
           {brands.map((b) => (
-            <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.excludeBrands?.includes(b)}
+            <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
               onChange={() => setF({ ...f, excludeBrands: toggle(f.excludeBrands, b) })} />
           ))}
         </Group>
 
-        <Group label="Buying power">
-          {BANDS.map((b) => (
-            <Check key={b} label={BAND_LABEL[b]} on={!!f.bands?.includes(b)}
-              onChange={() => setF({ ...f, bands: toggle(f.bands, b) as Band[] })} />
-          ))}
-        </Group>
+        {events.length ? (
+          <>
+            <Group label="Bought this event">
+              {events.map((e) => (
+                <Check key={e.id} label={e.name} on={!!f.events?.includes(e.id)} count={facets.event(e.id)}
+                  onChange={() => setF({ ...f, events: toggle(f.events, e.id) })} />
+              ))}
+            </Group>
+
+            <Group label="Did not buy this event">
+              {events.map((e) => (
+                <Check key={e.id} label={e.name} on={!!f.excludeEvents?.includes(e.id)} count={facets.exEvent(e.id)}
+                  onChange={() => setF({ ...f, excludeEvents: toggle(f.excludeEvents, e.id) })} />
+              ))}
+            </Group>
+          </>
+        ) : null}
+
+        {scored ? (
+          <Group label="Buying power">
+            {BANDS.map((b) => (
+              <Check key={b} label={BAND_LABEL[b]} on={!!f.bands?.includes(b)} count={facets.band(b)}
+                onChange={() => setF({ ...f, bands: toggle(f.bands, b) as Band[] })} />
+            ))}
+          </Group>
+        ) : null}
 
         <Group label="Behaviour">
           {SEGMENTS.map((s) => (
-            <Check key={s} label={SEGMENT_LABEL[s]} on={!!f.segments?.includes(s)}
+            <Check key={s} label={SEGMENT_LABEL[s]} on={!!f.segments?.includes(s)} count={facets.segment(s)}
               onChange={() => setF({ ...f, segments: toggle(f.segments, s) as Segment[] })} />
           ))}
         </Group>
@@ -174,7 +220,7 @@ export function PeopleView({ people, initial }: { people: Person[]; initial: Fil
         <div className="card overflow-hidden" role="table" aria-rowcount={rows.length}>
           <div role="row" className="grid gap-0 border-b border-line text-xs text-muted"
                style={{ gridTemplateColumns: COLS }}>
-            {["Name", "Phone", "Age", "Sex", "Region", "Events", "Buying power", "Last seen"].map((h, i) => (
+            {["Name", "Phone", "Age", "Sex", "Region", "Events", "Buying power", "Last purchase"].map((h, i) => (
               <div role="columnheader" key={h}
                    className={`px-4 py-2.5 ${i >= 2 && i <= 3 ? "text-right" : ""}`}>{h}</div>
             ))}
@@ -206,10 +252,16 @@ export function PeopleView({ people, initial }: { people: Person[]; initial: Fil
                           {p.brands.map((b) => BRAND_LABEL[b] ?? b).join(", ") || "—"}
                         </span>
                       </Cell>
-                      <Cell><ScoreCell score={p.score} band={p.band} /></Cell>
+                      <Cell>
+                        {scored
+                          ? <ScoreCell score={p.score} band={p.band} />
+                          : <span className="text-muted text-xs">price the tiers</span>}
+                      </Cell>
                       <Cell tnum>
-                        {p.last_seen_at
-                          ? new Date(p.last_seen_at).toLocaleDateString("en-GB",
+                        {/* The last purchase, not the last import — last_seen_at is
+                            rewritten on every import, so it says "today" for everyone. */}
+                        {p.last_order_at ?? p.last_seen_at
+                          ? new Date((p.last_order_at ?? p.last_seen_at)!).toLocaleDateString("en-GB",
                               { day: "2-digit", month: "short", year: "2-digit" })
                           : "—"}
                       </Cell>
@@ -249,11 +301,14 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Check({ label, on, onChange }: { label: string; on: boolean; onChange: () => void }) {
+function Check({ label, on, count, onChange }: {
+  label: string; on: boolean; count?: number; onChange: () => void;
+}) {
   return (
-    <label className="flex items-center gap-2 cursor-pointer">
+    <label className={`flex items-center gap-2 cursor-pointer ${count === 0 && !on ? "opacity-40" : ""}`}>
       <input type="checkbox" checked={on} onChange={onChange} className="w-3 h-3 accent-[var(--signal)]" />
-      <span className={on ? "text-ink" : "text-muted"}>{label}</span>
+      <span className={`truncate ${on ? "text-ink" : "text-muted"}`}>{label}</span>
+      {count === undefined ? null : <span className="ml-auto tnum text-muted shrink-0">{num(count)}</span>}
     </label>
   );
 }

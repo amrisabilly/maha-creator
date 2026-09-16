@@ -34,7 +34,9 @@ export default async function CampaignsPage() {
           <tbody>
             {campaigns.map((c) => (
               <tr key={c.id}>
-                <Td>{c.name}</Td>
+                <Td>
+                  <Link href={`/campaigns/${c.id}`} className="underline">{c.name}</Link>
+                </Td>
                 <Td>{c.channel === "wa" ? "WhatsApp" : "Email"}</Td>
                 <Td>{c.dry_run ? "Dry run" : c.status}</Td>
                 <Td right tnum>{num(c.recipients)}</Td>

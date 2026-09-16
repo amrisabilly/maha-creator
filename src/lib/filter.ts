@@ -21,6 +21,9 @@ export function filterPeople(people: Person[], f: Filters): Person[] {
     if (f.brands?.length && !f.brands.some((b) => p.brands.includes(b))) return false;
     if (f.excludeBrands?.length && f.excludeBrands.some((b) => p.brands.includes(b))) return false;
 
+    if (f.events?.length && !f.events.some((id) => p.event_ids?.includes(id))) return false;
+    if (f.excludeEvents?.length && f.excludeEvents.some((id) => p.event_ids?.includes(id))) return false;
+
     if (f.segments?.length && !f.segments.every((s) => p.segments[s])) return false;
 
     if (f.reachable === "wa" && !p.phone_e164) return false;

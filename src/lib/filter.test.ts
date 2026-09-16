@@ -20,13 +20,14 @@ const seg = (over: Record<string, boolean> = {}) => ({
 
 const people: Person[] = [
   { ...base, id: "1", full_name: "Sari Lestari", phone_e164: "+628111", gender: "F",
-    age: 22, age_band: "20-23", brands: ["carnaval_of_screams"],
+    age: 22, age_band: "20-23", brands: ["carnaval_of_screams"], event_ids: ["cos24"],
     wa_opt_in: true, email_opt_in: false, segments: seg({ reachable_wa: true }) },
   { ...base, id: "2", full_name: "Budi Santoso", phone_e164: "+628222", email: "budi@x.id", gender: "M",
     age: 30, age_band: "28-34", brands: ["carnaval_of_screams", "get_real"],
+    event_ids: ["cos24", "cos25", "getreal4"],
     wa_opt_in: false, email_opt_in: true, segments: seg({ multi_brand: true, reachable_email: true }) },
   { ...base, id: "3", full_name: "Dewi Utami", phone_e164: "+628333", email: "dewi@x.id", gender: "F",
-    age: 21, age_band: "20-23", brands: ["get_real"],
+    age: 21, age_band: "20-23", brands: ["get_real"], event_ids: ["getreal4"],
     wa_opt_in: true, email_opt_in: true, segments: seg({ reachable_wa: true, reachable_email: true }) },
 ];
 
@@ -83,4 +84,16 @@ test("search matches name, email and phone", () => {
 
 test("reachability reports the channel gap, not the total", () => {
   assert.deepEqual(reachability(people), { total: 3, wa: 3, email: 2 });
+});
+
+test("per-event filters separate editions, which brand filters cannot", () => {
+  // "Came to COS 24 but not to COS 25" — the cross-sell the brand filter can't express.
+  assert.deepEqual(
+    filterPeople(people, { events: ["cos24"], excludeEvents: ["cos25"] }).map((p) => p.id),
+    ["1"],
+  );
+  assert.deepEqual(filterPeople(people, { events: ["cos25"] }).map((p) => p.id), ["2"]);
+  // Anyone who bought either edition.
+  assert.equal(filterPeople(people, { events: ["cos24", "getreal4"] }).length, 3);
+  assert.equal(filterPeople(people, { excludeEvents: ["cos24"] }).map((p) => p.id).join(), "3");
 });

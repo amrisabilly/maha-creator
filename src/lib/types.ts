@@ -48,6 +48,8 @@ export type Person = {
   event_count: number;
   brand_count: number;
   brands: string[];
+  /** Events this person has bought into — drives the per-event audience filters. */
+  event_ids: string[];
   first_order_at: string | null;
   last_order_at: string | null;
   last_seen_at: string | null;
@@ -102,6 +104,10 @@ export type Filters = {
   brands?: string[];
   /** Never attended any event of these brands — this is the cross-promo lever. */
   excludeBrands?: string[];
+  /** Bought into at least one of these specific events (an edition, not a brand). */
+  events?: string[];
+  /** Bought into none of these events — "came to COS 24, not to COS 25". */
+  excludeEvents?: string[];
   segments?: Segment[];
   bands?: Band[];
   /** Only people who can be contacted on this channel (has a phone / an email). */

@@ -50,6 +50,15 @@ export default async function Dashboard() {
       <div className="grid md:grid-cols-2 gap-4 mb-6">
         <section className="card p-4">
           <h2 className="text-xs text-muted mb-3">Buying power</h2>
+          {/* Half-priced tiers produce half-real bands, and the person page already
+              refuses to show a score until pricing is complete. Match it here. */}
+          {!pricing.complete ? (
+            <p className="text-xs text-muted">
+              Locked until every tier has a price — {pricing.tiers_priced} of{" "}
+              {pricing.tiers_total} done.{" "}
+              <Link href="/events" className="underline">Enter the missing prices</Link>.
+            </p>
+          ) : (
           <div className="flex flex-col gap-1">
             {bandCounts.map(([band, n]) => (
               <Link key={band} href={`/people?band=${band}`}
@@ -62,6 +71,7 @@ export default async function Dashboard() {
               </Link>
             ))}
           </div>
+          )}
         </section>
 
         <section className="card p-4">

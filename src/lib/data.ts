@@ -42,27 +42,55 @@ export async function selectAll<T>(db: Db, table: string, orderBy: string): Prom
   }
 }
 
+/** person_id -> the events they bought into, for the per-event audience filters. */
+function eventIdsByPerson(orders: { person_id: string; event_id: string }[]) {
+  const m = new Map<string, string[]>();
+  for (const o of orders) {
+    const list = m.get(o.person_id) ?? [];
+    if (!list.includes(o.event_id)) list.push(o.event_id);
+    m.set(o.person_id, list);
+  }
+  return m;
+}
+
 export async function getPeople(): Promise<Person[]> {
   const db = await createClient();
-  if (!db) return demo.people;
+  if (!db) {
+    const byPerson = eventIdsByPerson(demo.orders);
+    return demo.people.map((p) => ({ ...p, event_ids: byPerson.get(p.id) ?? [] }));
+  }
 
   // people_enriched carries age/age_band/region names; the other two are joined
   // on person_id. All three are security_invoker views, so RLS still applies.
   type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  const [people, segments, scores] = await Promise.all([
+  const [people, segments, scores, stats, orders] = await Promise.all([
     selectAll<Row>(db, "people_enriched", "id"),
     selectAll<Row>(db, "person_segments", "person_id"),
     selectAll<Row>(db, "buying_power_banded", "person_id"),
+    // Order facts — spend, order/event counts, first and last purchase. These
+    // live only in person_stats: without this join every one of them is
+    // undefined on a live person, while the demo fixtures supply them.
+    selectAll<Row>(db, "person_stats", "person_id"),
+    selectAll<Row>(db, "orders", "id"),
   ]);
 
   const segById = new Map(segments.map((s) => [s.person_id, s]));
   const bpById = new Map(scores.map((s) => [s.person_id, s]));
+  const statsById = new Map(stats.map((s) => [s.person_id, s]));
+  const eventsById = eventIdsByPerson(orders as { person_id: string; event_id: string }[]);
 
   return people.map((p) => {
     const s = segById.get(p.id) ?? {};
     const bp = bpById.get(p.id) ?? {};
+    const st = statsById.get(p.id) ?? {};
     return {
       ...p,
+      ...st,
+      order_count: st.order_count ?? 0,
+      event_count: st.event_count ?? 0,
+      brand_count: st.brand_count ?? 0,
+      total_price_idr: st.total_price_idr ?? 0,
+      event_ids: eventsById.get(p.id) ?? [],
       brands: s.brands ?? [],
       score: bp.score ?? null,
       band: bp.band ?? null,

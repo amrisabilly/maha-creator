@@ -1,4 +1,4 @@
-import { getPeople, isDemo } from "@/lib/data";
+import { getEvents, getPeople, getPricingStatus, isDemo } from "@/lib/data";
 import { AGE_BANDS, BANDS, SEGMENTS,
   type AgeBand, type Band, type Filters, type Segment } from "@/lib/types";
 import { DemoBanner, PageHeader } from "@/components/ui";
@@ -14,6 +14,10 @@ function filtersFrom(sp: Record<string, string | string[] | undefined>): Filters
   if (band && (BANDS as string[]).includes(band)) f.bands = [band as Band];
   const brand = one("brand");
   if (brand) f.brands = [brand];
+  const event = one("event");
+  if (event) f.events = [event];
+  const notEvent = one("notEvent");
+  if (notEvent) f.excludeEvents = [notEvent];
   const notBrand = one("notBrand");
   if (notBrand) f.excludeBrands = [notBrand];
   const segment = one("segment");
@@ -32,12 +36,15 @@ export default async function PeoplePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [people, sp] = await Promise.all([getPeople(), searchParams]);
+  const [people, sp, events, pricing] = await Promise.all([
+    getPeople(), searchParams, getEvents(), getPricingStatus(),
+  ]);
   return (
     <>
       <PageHeader title="People" />
       {isDemo ? <DemoBanner /> : null}
-      <PeopleView people={people} initial={filtersFrom(sp)} />
+      <PeopleView people={people} initial={filtersFrom(sp)} events={events}
+                  scored={pricing.complete} />
     </>
   );
 }

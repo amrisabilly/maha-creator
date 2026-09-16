@@ -322,6 +322,40 @@ export async function deleteImportBatch(batchId: string): Promise<ActionResult> 
   return { ok: true };
 }
 
+export type PersonLookup =
+  | { ok: true; id: string; name: string; orders: number; lastOrder: string | null }
+  | { ok: false; error: string };
+
+/**
+ * Who is behind this number? Erasure and opt-out both take a hand-typed phone,
+ * and a single wrong digit belongs to a real, unrelated person — so the name is
+ * shown and confirmed before anything destructive is offered.
+ */
+export async function findPersonByPhone(raw: string): Promise<PersonLookup> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+
+  const phone = normalizePhone(raw);
+  if (!phone) return { ok: false, error: `"${raw}" isn't a valid phone number.` };
+
+  const { data: person, error } = await db
+    .from("people").select("id, full_name").eq("phone_e164", phone).maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!person) return { ok: false, error: `No one in the database has the number ${phone}.` };
+
+  const { data: orders } = await db
+    .from("orders").select("purchased_at").eq("person_id", person.id)
+    .order("purchased_at", { ascending: false });
+
+  return {
+    ok: true,
+    id: person.id,
+    name: person.full_name,
+    orders: orders?.length ?? 0,
+    lastOrder: orders?.[0]?.purchased_at ?? null,
+  };
+}
+
 /**
  * UU PDP erasure (PRD §11). Deletes the person and cascades to their orders and
  * tickets, leaving the aggregate counts in import_batches untouched.
