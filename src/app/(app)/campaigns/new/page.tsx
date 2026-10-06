@@ -1,4 +1,4 @@
-import { getEvents, getPeople, getPeoplePage, getAudienceSummary, getPricingStatus, getTemplates, isDemo } from "@/lib/data";
+import { getEvents, getEventSetup, getPeople, getPeoplePage, getAudienceSummary, getPricingStatus, getTemplates, isDemo } from "@/lib/data";
 import { parseFilters } from "@/lib/campaign-request";
 import { emailConfigured, waConfigured } from "@/lib/send";
 import type { Filters } from "@/lib/types";
@@ -16,8 +16,8 @@ export default async function NewCampaignPage({
   if (sp.filter) {
     try { initial = parseFilters(JSON.parse(sp.filter)); } catch {}
   }
-  const [people, templates, events, pricing, summary] = await Promise.all([
-    isDemo ? getPeople() : getPeoplePage(initial), getTemplates(), getEvents(), getPricingStatus(), getAudienceSummary(initial),
+  const [people, templates, events, pricing, summary, setup] = await Promise.all([
+    isDemo ? getPeople() : getPeoplePage(initial), getTemplates(), getEvents(), getPricingStatus(), getAudienceSummary(initial), getEventSetup(),
   ]);
   const tierOf = Object.fromEntries(people.map((p)=>[p.id,p.latest_tier_name ?? ""]));
 
@@ -39,7 +39,7 @@ export default async function NewCampaignPage({
           needs the provider credentials in <code>Settings</code>.
         </p>
       ) : null}
-      <Composer people={people} templates={templates} events={events} initial={initial}
+      <Composer people={people} templates={templates} events={events} setup={setup} initial={initial}
                 tierOf={tierOf} scored={pricing.complete} summary={summary} remote={!isDemo} />
     </>
   );

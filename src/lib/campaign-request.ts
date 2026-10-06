@@ -16,7 +16,7 @@ export function parseFilters(value: unknown): Filters {
     } else if (key === "reachable") {
       if (val !== null && val !== "wa" && val !== "email") throw new Error("Invalid reachability filter");
       out.reachable = val;
-    } else if (["ageBands","genders","provinces","brands","excludeBrands","events","excludeEvents","segments","bands"].includes(key)) {
+    } else if (["ageBands","genders","provinces","brands","excludeBrands","events","excludeEvents","segments","bands","types","excludeTypes"].includes(key)) {
       if (!Array.isArray(val) || val.length > 100 || val.some((v) => typeof v !== "string" || v.length > 120)) {
         throw new Error(`Invalid ${key} filter`);
       }

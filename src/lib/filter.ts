@@ -26,6 +26,10 @@ export function filterPeople(people: Person[], f: Filters): Person[] {
 
     if (f.segments?.length && !f.segments.every((s) => p.segments[s])) return false;
 
+    // Event types live in the database; demo people have none, so a type
+    // filter matches nobody rather than silently matching everyone.
+    if (f.types?.length) return false;
+
     if (f.reachable === "wa" && !p.phone_e164) return false;
     if (f.reachable === "email" && !p.email) return false;
 

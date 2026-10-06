@@ -71,8 +71,16 @@ export type Person = {
 
 export type EventRow = {
   id: string; brand: string; name: string; edition: string | null;
-  event_date: string; city: string | null;
+  /** First day. Multi-day editions also have `end_date`. */
+  event_date: string; end_date?: string | null; city: string | null;
 };
+
+/** A series (Carnaval of Screams, Get Real…): a stable key, an editable label, and its event types. */
+export type EventCategory = { key: string; label: string; typeIds: string[]; events: number };
+/** Owner-defined event type (Festival, Nightlife…); a series can carry several. */
+export type EventType = { id: string; name: string; categories: number };
+export type EventCity = { name: string; events: number };
+export type EventSetup = { categories: EventCategory[]; types: EventType[]; cities: EventCity[] };
 
 export type TierRow = {
   id: string; event_id: string; raw_label: string; display_name: string;
@@ -113,9 +121,16 @@ export type Filters = {
   bands?: Band[];
   /** Only people who can be contacted on this channel (has a phone / an email). */
   reachable?: "wa" | "email" | null;
+  /** Attended a series of any of these event types (ids). */
+  types?: string[];
+  /** Attended no series of these event types — "festival-goers who never came to nightlife". */
+  excludeTypes?: string[];
 };
 
-/** Display name for a category key; keys without a set label are title-cased ("get_real" → "Get Real"). */
-export function brandLabel(key: string): string {
-  return BRAND_LABEL[key] ?? key.split("_").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+/**
+ * Display name for a category key: the label set in Settings when given,
+ * else the built-in one, else the key title-cased ("get_real" → "Get Real").
+ */
+export function brandLabel(key: string, labels?: Record<string, string>): string {
+  return labels?.[key] ?? BRAND_LABEL[key] ?? key.split("_").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 }

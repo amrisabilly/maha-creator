@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyDbError } from "@/lib/db-error";
 import { normalizePhone } from "@/lib/artatix/phone";
+import { brandKeyOf, normalizeCity, validateEvent, type EventErrors, type EventInput } from "@/lib/event-input";
+import type { EventRow } from "@/lib/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -46,82 +48,184 @@ export async function setTierPrice(tierId: string, priceIdr: number | null): Pro
   return { ok: true };
 }
 
-export type EventResult =
-  | { ok: true; event: { id: string; name: string } }
-  | { ok: false; error: string };
+export type EventFieldErrors = EventErrors;
+export type EventSaveResult =
+  | { ok: true; event: EventRow }
+  | { ok: false; error: string; fields?: EventFieldErrors };
 
-/** Brand is free text on purpose (PRD §7.1): a new category needs no code change. */
+function eventInput(form: FormData): EventInput {
+  const get = (k: string) => String(form.get(k) ?? "");
+  return {
+    // A new category arrives as a typed label; an existing one as its key.
+    brand: get("brand_label").trim() || get("brand"),
+    name: get("name"), event_date: get("event_date"), end_date: get("end_date"),
+    city: get("city_new").trim() || get("city"), edition: get("edition"),
+  };
+}
+
 /**
- * Category key from the form: an existing key as picked, or a new category's
- * name turned into one ("Get Real" → "get_real") so spacing and case can't
- * split a brand in two.
+ * One path for create and edit: the same rules the form shows while typing
+ * (lib/event-input), then any new category or city is added to its list, so
+ * the event can only ever point at listed values.
  */
-function brandKey(form: FormData) {
-  const label = String(form.get("brand_label") ?? "").trim();
-  const raw = label || String(form.get("brand") ?? "").trim();
-  return raw.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-}
-
-export async function createEvent(form: FormData): Promise<EventResult> {
+async function saveEvent(id: string | null, form: FormData): Promise<EventSaveResult> {
   const db = await createClient();
   if (!db) return { ok: false, error: NO_DB };
+  const input = eventInput(form);
+  const others = await db.from("events").select("id,brand,name,edition,event_date,end_date,city");
+  if (others.error) return { ok: false, error: friendlyDbError(others.error).message };
+  const checked = validateEvent(input, (others.data as EventRow[]).filter((e) => e.id !== id));
+  if (!checked.ok) return { ok: false, error: "Fix the highlighted fields.", fields: checked.errors };
+  const v = checked.value;
 
-  const name = String(form.get("name") ?? "").trim();
-  const brand = brandKey(form);
-  const event_date = String(form.get("event_date") ?? "").trim();
-  if (!name) return { ok: false, error: "Give the event a name." };
-  if (!brand) return { ok: false, error: "Give the event a category." };
-  if (!event_date) return { ok: false, error: "Give the event a date." };
-
-  const { data, error } = await db.from("events").insert({
-    brand,
-    name,
-    edition: String(form.get("edition") ?? "").trim() || null,
-    event_date,
-    city: String(form.get("city") ?? "").trim() || null,
-  }).select("id, name").single();
-  if (error) {
-    // events(brand, name) is unique — a friendlier message than the raw constraint error.
-    if (error.code === "23505") {
-      return { ok: false, error: `An event named "${name}" already exists in that category.` };
-    }
-    return { ok: false, error: error.message };
+  const newLabel = String(form.get("brand_label") ?? "").trim();
+  if (newLabel) {
+    const added = await db.from("event_categories").upsert({ key: v.brand, label: newLabel }, { onConflict: "key", ignoreDuplicates: true });
+    if (added.error) return { ok: false, error: added.error.code === "23505"
+      ? `A category called "${newLabel}" already exists — pick it from the list.` : friendlyDbError(added.error).message };
   }
+  const city = await db.from("event_cities").upsert({ name: v.city }, { onConflict: "name", ignoreDuplicates: true });
+  if (city.error && city.error.code !== "23505") return { ok: false, error: friendlyDbError(city.error).message };
 
-  revalidatePath("/events");
-  revalidatePath("/import");
-  return { ok: true, event: data };
+  const row = { brand: v.brand, name: v.name, edition: v.edition, event_date: v.event_date, end_date: v.end_date, city: v.city };
+  const saved = id
+    ? await db.from("events").update(row).eq("id", id).select("*").single()
+    : await db.from("events").insert(row).select("*").single();
+  if (saved.error) {
+    if (saved.error.code === "23505") return { ok: false, error: "Fix the highlighted fields.",
+      fields: { name: "An event with this name already exists in this category." } };
+    return { ok: false, error: friendlyDbError(saved.error).message };
+  }
+  for (const path of ["/events", "/import", "/people", "/"]) revalidatePath(path);
+  return { ok: true, event: saved.data as EventRow };
 }
 
-export async function updateEvent(id: string, form: FormData): Promise<EventResult> {
+export async function createEvent(form: FormData) { return saveEvent(null, form); }
+export async function updateEvent(id: string, form: FormData) { return saveEvent(id, form); }
+
+// ------------------------------------------------ categories, types, cities
+// Renaming and deleting change what existing events show, so they're admin
+// only (RLS enforces it too). A category or city an event uses can't be
+// deleted; the database refuses, and the message says why.
+
+async function adminDb() {
   const db = await createClient();
-  if (!db) return { ok: false, error: NO_DB };
+  if (!db) return { db: null, error: NO_DB } as const;
+  if (!(await isAdmin(db))) return { db: null, error: adminOnly("change event categories, types or cities") } as const;
+  return { db, error: null } as const;
+}
 
-  const name = String(form.get("name") ?? "").trim();
-  const brand = brandKey(form);
-  const event_date = String(form.get("event_date") ?? "").trim();
-  if (!name) return { ok: false, error: "Give the event a name." };
-  if (!brand) return { ok: false, error: "Give the event a category." };
-  if (!event_date) return { ok: false, error: "Give the event a date." };
+function setupDone(): ActionResult {
+  for (const path of ["/settings", "/events", "/people", "/import", "/"]) revalidatePath(path);
+  return { ok: true };
+}
 
-  const { data, error } = await db.from("events").update({
-    brand,
-    name,
-    edition: String(form.get("edition") ?? "").trim() || null,
-    event_date,
-    city: String(form.get("city") ?? "").trim() || null,
-  }).eq("id", id).select("id, name").single();
-  if (error) {
-    if (error.code === "23505") {
-      return { ok: false, error: `An event named "${name}" already exists in that category.` };
-    }
-    return { ok: false, error: error.message };
+const inUse = (what: string) => `Events still use this ${what}. Move them to another ${what} first.`;
+
+export async function addCategory(label: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const name = label.trim().replace(/\s+/g, " ");
+  const key = brandKeyOf(name);
+  if (!key) return { ok: false, error: "Give the category a name." };
+  const r = await db.from("event_categories").insert({ key, label: name });
+  if (r.error) return { ok: false, error: r.error.code === "23505" ? `"${name}" already exists.` : friendlyDbError(r.error).message };
+  return setupDone();
+}
+
+export async function renameCategory(key: string, label: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const name = label.trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "A category needs a name." };
+  const r = await db.from("event_categories").update({ label: name }).eq("key", key).select("key");
+  if (r.error) return { ok: false, error: r.error.code === "23505" ? `"${name}" already exists.` : friendlyDbError(r.error).message };
+  if (!r.data?.length) return { ok: false, error: "That category no longer exists." };
+  return setupDone();
+}
+
+export async function deleteCategory(key: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const r = await db.from("event_categories").delete().eq("key", key).select("key");
+  if (r.error) return { ok: false, error: r.error.code === "23503" ? inUse("category") : friendlyDbError(r.error).message };
+  if (!r.data?.length) return { ok: false, error: "That category no longer exists." };
+  return setupDone();
+}
+
+/** Replaces a category's event types with exactly `typeIds`. */
+export async function setCategoryTypes(key: string, typeIds: string[]): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const cleared = await db.from("category_types").delete().eq("category_key", key);
+  if (cleared.error) return { ok: false, error: friendlyDbError(cleared.error).message };
+  if (typeIds.length) {
+    const r = await db.from("category_types").insert(typeIds.map((type_id) => ({ category_key: key, type_id })));
+    if (r.error) return { ok: false, error: friendlyDbError(r.error).message };
   }
+  return setupDone();
+}
 
-  revalidatePath("/events");
-  revalidatePath("/import");
-  revalidatePath("/people");
-  return { ok: true, event: data };
+export async function addType(name: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const n = name.trim().replace(/\s+/g, " ");
+  if (!n) return { ok: false, error: "Give the type a name." };
+  const r = await db.from("event_types").insert({ name: n });
+  if (r.error) return { ok: false, error: r.error.code === "23505" ? `"${n}" already exists.` : friendlyDbError(r.error).message };
+  return setupDone();
+}
+
+export async function renameType(id: string, name: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const n = name.trim().replace(/\s+/g, " ");
+  if (!n) return { ok: false, error: "A type needs a name." };
+  const r = await db.from("event_types").update({ name: n }).eq("id", id).select("id");
+  if (r.error) return { ok: false, error: r.error.code === "23505" ? `"${n}" already exists.` : friendlyDbError(r.error).message };
+  if (!r.data?.length) return { ok: false, error: "That type no longer exists." };
+  return setupDone();
+}
+
+/** Removes the type from every series that carries it; series and events stay. */
+export async function deleteType(id: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const r = await db.from("event_types").delete().eq("id", id).select("id");
+  if (r.error) return { ok: false, error: friendlyDbError(r.error).message };
+  if (!r.data?.length) return { ok: false, error: "That type no longer exists." };
+  return setupDone();
+}
+
+export async function addCity(name: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const n = normalizeCity(name, []);
+  if (!n) return { ok: false, error: "Give the city a name." };
+  const r = await db.from("event_cities").insert({ name: n });
+  if (r.error) return { ok: false, error: r.error.code === "23505" ? `"${n}" already exists.` : friendlyDbError(r.error).message };
+  return setupDone();
+}
+
+/** Renaming a city renames it on every event that uses it (on update cascade). */
+export async function renameCity(from: string, to: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const n = normalizeCity(to, []);
+  if (!n) return { ok: false, error: "A city needs a name." };
+  const r = await db.from("event_cities").update({ name: n }).eq("name", from).select("name");
+  if (r.error) return { ok: false, error: r.error.code === "23505" ? `"${n}" already exists.` : friendlyDbError(r.error).message };
+  if (!r.data?.length) return { ok: false, error: "That city no longer exists." };
+  return setupDone();
+}
+
+export async function deleteCity(name: string): Promise<ActionResult> {
+  const { db, error } = await adminDb();
+  if (!db) return { ok: false, error };
+  const r = await db.from("event_cities").delete().eq("name", name).select("name");
+  if (r.error) return { ok: false, error: r.error.code === "23503" ? inUse("city") : friendlyDbError(r.error).message };
+  if (!r.data?.length) return { ok: false, error: "That city no longer exists." };
+  return setupDone();
 }
 
 export type EventDeleteImpact = {

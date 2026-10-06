@@ -142,3 +142,6 @@ summary::-webkit-details-marker { display: none; }
 /* Rows answer the pointer quietly; the last row needs no rule under it. */
 .data-table tbody tr:hover { background: var(--sunken); }
 .data-table tbody tr:last-child td { border-bottom: 0; }
+
+/* A field the form has rejected. */
+[aria-invalid="true"] { border-color: var(--danger); }

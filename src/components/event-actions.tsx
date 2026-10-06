@@ -3,15 +3,15 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteEvent, previewDeleteEvent, type EventDeleteImpact } from "@/app/actions";
 import { EventForm } from "@/components/event-form";
-import type { EventRow } from "@/lib/types";
+import type { EventRow, EventSetup } from "@/lib/types";
 
 /**
  * A single "⋯" menu (native <details>, no library) instead of two loose
  * text links — one predictable spot for actions per row, not a pair of
  * links competing with the buyer/ticket stats for attention.
  */
-export function EventActions({ event, brands, canEdit = false, canDelete = false }: {
-  event: EventRow; brands: string[]; canEdit?: boolean; canDelete?: boolean;
+export function EventActions({ event, events, setup, canEdit = false, canDelete = false }: {
+  event: EventRow; events: EventRow[]; setup: EventSetup; canEdit?: boolean; canDelete?: boolean;
 }) {
   const router = useRouter();
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -38,7 +38,8 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
     return (
       <div className="mt-2 mb-4">
         <EventForm
-          brands={brands}
+          events={events}
+          setup={setup}
           event={event}
           onCancel={() => setEditing(false)}
           onSaved={() => { setEditing(false); router.refresh(); }}

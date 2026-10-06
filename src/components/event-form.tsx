@@ -1,102 +1,156 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { createEvent, updateEvent } from "@/app/actions";
-import { brandLabel, type EventRow } from "@/lib/types";
+import { eventDateRange, validateEvent, type EventErrors, type EventInput } from "@/lib/event-input";
+import type { EventRow, EventSetup } from "@/lib/types";
 
 const NEW = "__new__";
 
 /**
- * Create/edit event form (PRD §10.2: "Map the file to an existing event or
- * create a new one"). Used inline in the Importer, and on the Events screen
- * both to create new events and to edit existing ones — passing `event`
- * switches it into edit mode, pre-filled, calling updateEvent instead.
+ * Create or edit an event. Category and city are picked from the lists in
+ * Settings (or added here, deliberately), the same rules the server applies
+ * run as you type, and a preview shows exactly how the event will read.
+ * Used on the Events page, in its ⋯ menu, and inline in the Importer.
  */
-export function EventForm({ brands, event, onSaved, onCancel }: {
-  brands: string[];
+export function EventForm({ events, setup, event, onSaved, onCancel }: {
+  events: EventRow[];
+  setup: Pick<EventSetup, "categories" | "cities">;
   event?: EventRow;
-  onSaved: (event: { id: string; name: string }) => void;
+  onSaved: (event: EventRow) => void;
   onCancel?: () => void;
 }) {
-  const [newBrand, setNewBrand] = useState(brands.length === 0);
   const [busy, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverFields, setServerFields] = useState<EventErrors>({});
+  const [touched, setTouched] = useState<Partial<Record<keyof EventInput, boolean>>>({});
+  const [newBrand, setNewBrand] = useState(setup.categories.length === 0);
+  const [newCity, setNewCity] = useState(setup.cities.length === 0);
+  const [v, setV] = useState<EventInput & { brand_label: string }>({
+    brand: event?.brand ?? "", brand_label: "", name: event?.name ?? "",
+    event_date: event?.event_date ?? "", end_date: event?.end_date ?? "",
+    city: event?.city ?? "", edition: event?.edition ?? "",
+  });
+
+  const others = useMemo(() => events.filter((e) => e.id !== event?.id), [events, event?.id]);
+  const check = validateEvent({ ...v, brand: newBrand ? v.brand_label : v.brand }, others);
+  const errors: EventErrors = { ...(check.ok ? {} : check.errors), ...serverFields };
+  const shown = (k: keyof EventInput) => (touched[k] ? errors[k] : undefined);
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setV({ ...v, [k]: e.target.value });
+    setServerFields({});
+  };
+  const blur = (k: keyof EventInput) => () => setTouched({ ...touched, [k]: true });
+  const label = newBrand ? v.brand_label.trim() : setup.categories.find((c) => c.key === v.brand)?.label;
 
   function submit(form: FormData) {
-    setError(null);
+    setTouched({ brand: true, name: true, event_date: true, end_date: true, city: true, edition: true });
+    if (!check.ok) return;
+    setServerError(null);
     start(async () => {
       const res = event ? await updateEvent(event.id, form) : await createEvent(form);
       if (res.ok) onSaved(res.event);
-      else setError(res.error);
+      else { setServerError(res.error); setServerFields(res.fields ?? {}); }
     });
   }
 
   return (
-    <form action={submit} className="card p-4 grid sm:grid-cols-2 gap-3">
-      <Field label="Event name" htmlFor="ev-name">
-        <input id="ev-name" name="name" required placeholder="Carnaval of Screams 2026"
-               defaultValue={event?.name} />
-      </Field>
-
-      <Field label="Category" htmlFor="ev-brand"
-             hint={newBrand ? "Use the same spelling every time — events are grouped by it." : undefined}>
-        {/* A picked list, not free text: a typo here ("canaval of scream") quietly
-            splits one brand into two and breaks every brand-level number. */}
+    <form action={submit} noValidate className="card p-5 grid sm:grid-cols-2 gap-4">
+      <Field label="Category (series)" htmlFor="ev-brand" error={shown("brand")}
+             hint={newBrand ? "The series every edition belongs to, e.g. Carnaval of Screams. Spell it once, the way you want it shown." : undefined}>
         {newBrand ? (
           <span className="flex gap-2">
-            <input id="ev-brand" name="brand_label" required autoFocus placeholder="Get Real" />
-            {brands.length ? (
-              <button type="button" onClick={() => setNewBrand(false)} className="text-xs text-muted underline whitespace-nowrap">
-                Pick existing
-              </button>
+            <input id="ev-brand" name="brand_label" value={v.brand_label} onChange={set("brand_label")} onBlur={blur("brand")}
+                   placeholder="Carnaval of Screams" aria-invalid={!!shown("brand")} autoFocus />
+            {setup.categories.length ? (
+              <button type="button" onClick={() => { setNewBrand(false); setV({ ...v, brand_label: "" }); }}
+                      className="text-xs text-muted underline whitespace-nowrap">Pick existing</button>
             ) : null}
           </span>
         ) : (
-          <select id="ev-brand" name="brand" required defaultValue={event?.brand ?? ""}
-                  onChange={(e) => { if (e.target.value === NEW) setNewBrand(true); }}>
+          <select id="ev-brand" name="brand" value={v.brand} onBlur={blur("brand")} aria-invalid={!!shown("brand")}
+                  onChange={(e) => e.target.value === NEW ? setNewBrand(true) : set("brand")(e)}>
             <option value="" disabled>Choose a category</option>
-            {brands.map((b) => <option key={b} value={b}>{brandLabel(b)}</option>)}
+            {setup.categories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
             <option value={NEW}>New category…</option>
           </select>
         )}
       </Field>
 
-      <Field label="Year / edition" htmlFor="ev-edition" hint="optional — free text, e.g. 2026 or 2026-03">
-        <input id="ev-edition" name="edition" placeholder="2026" defaultValue={event?.edition ?? ""} />
+      <Field label="Event name" htmlFor="ev-name" error={shown("name")}
+             hint="One edition, e.g. COS 2026. Each year is its own event.">
+        <input id="ev-name" name="name" value={v.name} onChange={set("name")} onBlur={blur("name")}
+               placeholder="COS 2026" aria-invalid={!!shown("name")} />
       </Field>
 
-      <Field label="Date" htmlFor="ev-date">
-        <input id="ev-date" name="event_date" type="date" required defaultValue={event?.event_date} />
+      <Field label="First day" htmlFor="ev-date" error={shown("event_date")}>
+        <input id="ev-date" name="event_date" type="date" value={v.event_date} onChange={set("event_date")}
+               onBlur={blur("event_date")} aria-invalid={!!shown("event_date")} />
       </Field>
 
-      <Field label="City" htmlFor="ev-city" hint="optional">
-        <input id="ev-city" name="city" placeholder="Yogyakarta" defaultValue={event?.city ?? ""} />
+      <Field label="Last day" htmlFor="ev-end" error={shown("end_date")} hint="Only for events over several days.">
+        <input id="ev-end" name="end_date" type="date" value={v.end_date} min={v.event_date || undefined}
+               onChange={set("end_date")} onBlur={blur("end_date")} aria-invalid={!!shown("end_date")} />
       </Field>
 
-      <div className="sm:col-span-2 flex items-center gap-3 pt-1">
+      <Field label="City" htmlFor="ev-city" error={shown("city")}>
+        {newCity ? (
+          <span className="flex gap-2">
+            <input id="ev-city" name="city_new" value={v.city} onChange={set("city")} onBlur={blur("city")}
+                   placeholder="Yogyakarta" aria-invalid={!!shown("city")} />
+            {setup.cities.length ? (
+              <button type="button" onClick={() => { setNewCity(false); setV({ ...v, city: "" }); }}
+                      className="text-xs text-muted underline whitespace-nowrap">Pick existing</button>
+            ) : null}
+          </span>
+        ) : (
+          <select id="ev-city" name="city" value={v.city} onBlur={blur("city")} aria-invalid={!!shown("city")}
+                  onChange={(e) => e.target.value === NEW ? (setNewCity(true), setV({ ...v, city: "" })) : set("city")(e)}>
+            <option value="" disabled>Choose a city</option>
+            {setup.cities.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            <option value={NEW}>New city…</option>
+          </select>
+        )}
+      </Field>
+
+      <Field label="Edition" htmlFor="ev-edition" error={shown("edition")}
+             hint={`Optional — defaults to the year${v.event_date ? ` (${v.event_date.slice(0, 4)})` : ""}.`}>
+        <input id="ev-edition" name="edition" value={v.edition} onChange={set("edition")} onBlur={blur("edition")}
+               placeholder={v.event_date.slice(0, 4) || "2026"} />
+      </Field>
+
+      <div className="sm:col-span-2 rounded-2xl bg-sunken px-4 py-3 text-xs" aria-live="polite">
+        <span className="text-muted">Will appear as </span>
+        <span className="font-medium">{check.ok ? check.value.name : v.name.trim() || "—"}</span>
+        <span className="text-muted">
+          {" · "}{label || "no category"}
+          {" · "}{(check.ok ? check.value.city : v.city.trim()) || "no city"}
+          {" · "}{eventDateRange(v.event_date, v.end_date) || "no date"}
+        </span>
+      </div>
+
+      <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
         <button type="submit" disabled={busy}
-          className="rounded-full bg-ink text-paper px-4 py-2 text-xs font-medium hover:opacity-90 disabled:opacity-40">
+          className="rounded-full bg-ink text-paper min-h-10 px-5 text-xs font-medium hover:bg-ink/85 disabled:opacity-40">
           {busy ? (event ? "Saving…" : "Creating…") : (event ? "Save changes" : "Create event")}
         </button>
         {onCancel ? (
-          <button type="button" onClick={onCancel}
-            className="text-xs text-muted underline">
-            Cancel
-          </button>
+          <button type="button" onClick={onCancel} className="text-xs text-muted underline">Cancel</button>
         ) : null}
-        {error ? <p className="text-danger text-xs">{error}</p> : null}
+        {serverError ? <p role="alert" className="text-danger text-xs">{serverError}</p> : null}
       </div>
     </form>
   );
 }
 
-function Field({ label, htmlFor, hint, children }: {
-  label: string; htmlFor: string; hint?: string; children: React.ReactNode;
+function Field({ label, htmlFor, hint, error, children }: {
+  label: string; htmlFor: string; hint?: string; error?: string; children: React.ReactNode;
 }) {
   return (
     <div>
-      <label className="block text-xs text-muted mb-1" htmlFor={htmlFor}>{label}</label>
+      <label className="block text-xs text-muted mb-1.5" htmlFor={htmlFor}>{label}</label>
       {children}
-      {hint ? <p className="text-xs text-muted mt-1">{hint}</p> : null}
+      {error ? <p className="text-xs text-danger mt-1.5" id={`${htmlFor}-error`}>{error}</p>
+        : hint ? <p className="text-xs text-muted mt-1.5">{hint}</p> : null}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { filterPeople } from "./filter.ts";
 import { latestTierByPerson } from "./campaign.ts";
 import { summarizeAudience, type AudienceSummary } from "./audience.ts";
 import { analyzeEvent, type EventAnalysis } from "./event-analysis.ts";
-import type { EventRow, Filters, OrderRow, Person, Template, TicketRow, TierRow } from "./types.ts";
+import { BRAND_LABEL, brandLabel, type EventRow, type EventSetup, type Filters, type OrderRow, type Person, type Template, type TicketRow, type TierRow } from "./types.ts";
 
 export const isDemo = !hasDatabase;
 type Fixtures = { events: EventRow[]; tiers: TierRow[]; people: Person[];
@@ -197,3 +197,38 @@ export async function getDataHealth(): Promise<DataHealth> {
   return { people: demo.people.length, unpricedTiers: unpriced, unlinkedPeople: 0, unlinkedFiles: [], needsReview: 0,
     eventsMissingCity: [], eventsWithoutSales: [], noDemographics: demo.people.filter((p) => !p.dob).length };
 }
+
+/** Categories (series), event types and cities, with how many events use each. */
+export async function getEventSetup(): Promise<EventSetup> {
+  const db = await createClient();
+  if (!db) {
+    const count = (pred: (e: EventRow) => boolean) => demo.events.filter(pred).length;
+    const keys = [...new Set([...Object.keys(BRAND_LABEL), ...demo.events.map((e) => e.brand)])];
+    return {
+      categories: keys.map((key) => ({ key, label: brandLabel(key), typeIds: [], events: count((e) => e.brand === key) })),
+      types: [],
+      cities: [...new Set(demo.events.map((e) => e.city).filter((c): c is string => !!c))].sort()
+        .map((name) => ({ name, events: count((e) => e.city === name) })),
+    };
+  }
+  const [cats, types, links, cities, events] = await Promise.all([
+    db.from("event_categories").select("key,label").order("label"),
+    db.from("event_types").select("id,name").order("name"),
+    db.from("category_types").select("category_key,type_id"),
+    db.from("event_cities").select("name").order("name"),
+    db.from("events").select("brand,city"),
+  ]);
+  for (const r of [cats, types, links, cities, events]) if (r.error) throw r.error;
+  const ev = events.data ?? [], ln = links.data ?? [];
+  return {
+    categories: (cats.data ?? []).map((c) => ({ key: c.key, label: c.label,
+      typeIds: ln.filter((l) => l.category_key === c.key).map((l) => l.type_id),
+      events: ev.filter((e) => e.brand === c.key).length })),
+    types: (types.data ?? []).map((t) => ({ id: t.id, name: t.name,
+      categories: ln.filter((l) => l.type_id === t.id).length })),
+    cities: (cities.data ?? []).map((c) => ({ name: c.name, events: ev.filter((e) => e.city === c.name).length })),
+  };
+}
+
+/** Category key → label as set in Settings, for display. */
+export const categoryLabels = (setup: EventSetup) => Object.fromEntries(setup.categories.map((c) => [c.key, c.label]));

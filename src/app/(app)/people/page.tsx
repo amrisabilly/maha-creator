@@ -1,4 +1,4 @@
-import { getEvents, getPeople, getPeoplePage, getAudienceSummary, getPricingStatus, isDemo } from "@/lib/data";
+import { getEvents, getEventSetup, getPeople, getPeoplePage, getAudienceSummary, getPricingStatus, isDemo } from "@/lib/data";
 import { AGE_BANDS, BANDS, SEGMENTS,
   type AgeBand, type Band, type Filters, type Segment } from "@/lib/types";
 import { DemoBanner, PageHeader } from "@/components/ui";
@@ -26,6 +26,8 @@ function filtersFrom(sp: Record<string, string | string[] | undefined>): Filters
   }
   const reachable = one("reachable");
   if (reachable === "wa" || reachable === "email") f.reachable = reachable;
+  const type = one("type");
+  if (type) f.types = [type];
   const q = one("q");
   if (q) f.q = q;
   return f;
@@ -37,14 +39,14 @@ export default async function PeoplePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const initial = filtersFrom(await searchParams);
-  const [people, summary, events, pricing] = await Promise.all([
-    isDemo ? getPeople() : getPeoplePage(initial), getAudienceSummary(initial), getEvents(), getPricingStatus(),
+  const [people, summary, events, pricing, setup] = await Promise.all([
+    isDemo ? getPeople() : getPeoplePage(initial), getAudienceSummary(initial), getEvents(), getPricingStatus(), getEventSetup(),
   ]);
   return (
     <>
       <PageHeader title="People" />
       {isDemo ? <DemoBanner /> : null}
-      <PeopleView people={people} initial={initial} events={events}
+      <PeopleView people={people} initial={initial} events={events} setup={setup}
                   scored={pricing.complete} summary={summary} remote={!isDemo} />
     </>
   );

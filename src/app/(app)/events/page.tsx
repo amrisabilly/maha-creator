@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getEvents, getEventTotals, getPricingStatus, getTiers, isDemo } from "@/lib/data";
+import { categoryLabels, getEvents, getEventSetup, getEventTotals, getPricingStatus, getTiers, isDemo } from "@/lib/data";
+import { eventDateRange } from "@/lib/event-input";
 import { brandLabel } from "@/lib/types";
 import { DemoBanner, PageHeader, date, idr, num } from "@/components/ui";
 import { TierPrices } from "@/components/tier-prices";
@@ -11,13 +12,16 @@ import { createClient } from "@/lib/supabase/server";
 
 export default async function EventsPage() {
   const db = await createClient();
-  const [events, tiers, totals, pricing, role] = await Promise.all([
-    getEvents(), getTiers(), getEventTotals(), getPricingStatus(),
+  const [events, tiers, totals, pricing, setup, role] = await Promise.all([
+    getEvents(), getTiers(), getEventTotals(), getPricingStatus(), getEventSetup(),
     db ? db.rpc("app_role").then(({ data }) => data) : null,
   ]);
   const canEdit = role === "admin" || role === "operator";
 
-  const brands = [...new Set(events.map((e) => e.brand))].sort();
+  const labels = categoryLabels(setup);
+  const typeName = new Map(setup.types.map((t) => [t.id, t.name]));
+  const typesOf = (brand: string) =>
+    (setup.categories.find((c) => c.key === brand)?.typeIds ?? []).map((id) => typeName.get(id)).filter(Boolean);
 
   const totalsByEvent = new Map(totals.map((t)=>[t.event_id,t]));
 
@@ -31,7 +35,7 @@ export default async function EventsPage() {
       {isDemo ? <DemoBanner /> : null}
 
       <div className="mb-6">
-        {canEdit ? <NewEventPanel brands={brands} /> : null}
+        {canEdit ? <NewEventPanel events={events} setup={setup} /> : null}
       </div>
 
       {!pricing.complete ? (
@@ -57,13 +61,16 @@ export default async function EventsPage() {
                 <h2 className="font-medium">
                   {e.name}
                   <span className="text-muted font-normal text-xs">
-                    {" "}· {brandLabel(e.brand)}
-                    {e.city ? ` · ${e.city}` : ""} · {date(e.event_date)}
+                    {" "}· {brandLabel(e.brand, labels)}
+                    {e.city ? ` · ${e.city}` : <span className="text-signal"> · no city</span>} · {eventDateRange(e.event_date, e.end_date) || date(e.event_date)}
                     {evTiers.length ? ` · ${evTiers.length} tiers` : ""}
                   </span>
                   {unpriced ? (
                     <span className="text-signal font-normal text-xs"> · {unpriced} need a price</span>
                   ) : null}
+                  {typesOf(e.brand).map((t) => (
+                    <span key={t} className="ml-2 align-middle inline-block rounded-full border border-line px-2 py-0.5 text-[11px] font-normal text-muted">{t}</span>
+                  ))}
                 </h2>
               }
               meta={
@@ -82,7 +89,7 @@ export default async function EventsPage() {
                   </Link>
                 </div>
               }
-              actions={<EventActions event={e} brands={brands} canEdit={canEdit} canDelete={role === "admin"} />}
+              actions={<EventActions event={e} events={events} setup={setup} canEdit={canEdit} canDelete={role === "admin"} />}
             >
               {evTiers.length ? <TierPrices tiers={evTiers} /> : (
                 <p className="text-muted text-xs">No tiers imported yet.</p>

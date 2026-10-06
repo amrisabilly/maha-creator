@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { getTemplates, isDemo } from "@/lib/data";
+import { getEventSetup, getTemplates, isDemo } from "@/lib/data";
+import { EventSetupManager } from "@/components/event-setup";
 import { emailConfigured, waConfigured } from "@/lib/send";
 import { CONFIRM_THRESHOLD_IDR, USD_IDR } from "@/lib/cost";
 import { DemoBanner, PageHeader, Table, Td, Th, date, idr } from "@/components/ui";
@@ -10,8 +11,8 @@ import { OptOut } from "@/components/opt-out";
 
 export default async function SettingsPage() {
   const db = await createClient();
-  const [templates, users, audit, batches, role] = await Promise.all([
-    getTemplates(),
+  const [templates, setup, users, audit, batches, role] = await Promise.all([
+    getTemplates(), getEventSetup(),
     db ? db.from("profiles").select("*").order("created_at").then((r) => r.data ?? []) : [],
     db ? db.from("audit_log").select("*").order("created_at", { ascending: false }).limit(25).then((r) => r.data ?? []) : [],
     db ? db.from("import_batches").select("*").order("created_at", { ascending: false }).limit(10).then((r) => r.data ?? []) : [],
@@ -52,6 +53,11 @@ export default async function SettingsPage() {
           All four are environment variables — see <code>.env.example</code>. Secrets are never
           stored in the database or the repository.
         </p>
+      </section>
+
+      <section className="mb-8" id="event-setup">
+        <h2 className="text-xs text-muted mb-2">Event setup</h2>
+        <EventSetupManager setup={setup} canEdit={!db || role === "admin"} />
       </section>
 
       <section className="mb-8">

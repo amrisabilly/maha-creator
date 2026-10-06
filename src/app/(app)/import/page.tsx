@@ -1,9 +1,9 @@
-import { getEvents, isDemo } from "@/lib/data";
+import { getEvents, getEventSetup, isDemo } from "@/lib/data";
 import { PageHeader } from "@/components/ui";
 import { Importer } from "@/components/importer";
 
 export default async function ImportPage() {
-  const events = await getEvents();
+  const [events, setup] = await Promise.all([getEvents(), getEventSetup()]);
   return (
     <>
       <PageHeader title="Import" />
@@ -14,7 +14,7 @@ export default async function ImportPage() {
           NIK decoding and row errors all run. Committing needs the database.
         </p>
       ) : null}
-      <Importer events={events} />
+      <Importer events={events} setup={setup} />
     </>
   );
 }

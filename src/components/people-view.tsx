@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   AGE_BANDS, BANDS, BAND_LABEL, brandLabel, SEGMENTS, SEGMENT_LABEL,
-  type AgeBand, type Band, type EventRow, type Filters, type Person, type Segment,
+  type AgeBand, type Band, type EventRow, type EventSetup, type Filters, type Person, type Segment,
 } from "@/lib/types";
 import { ScoreCell, num } from "@/components/ui";
 import { useAudience } from "@/components/use-audience";
@@ -18,8 +18,9 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
   return next.length ? next : undefined;
 }
 
-export function PeopleView({ people, initial, events, scored, summary: initialSummary, remote }: {
-  people: Person[]; initial: Filters; events: EventRow[]; scored: boolean; summary: AudienceSummary; remote: boolean;
+export function PeopleView({ people, initial, events, setup, scored, summary: initialSummary, remote }: {
+  people: Person[]; initial: Filters; events: EventRow[]; setup: Pick<EventSetup, "categories" | "types">;
+  scored: boolean; summary: AudienceSummary; remote: boolean;
 }) {
   const [f, setFilters] = useState<Filters>(initial);
   const [page,setPage] = useState(0);
@@ -42,6 +43,7 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
   const provinces = current.summary.provinces.map((p)=>[p.code,p.name] as const);
   const brands = current.summary.brands;
   const count = (group: string,value: string)=>current.summary.facets[group]?.[value] ?? 0;
+  const labels = Object.fromEntries(setup.categories.map((c) => [c.key, c.label]));
   const facets = {
     age:(value: string)=>count("ageBands",value), gender:(value: string)=>count("genders",value),
     brand:(value: string)=>count("brands",value),exBrand:(value: string)=>count("excludeBrands",value),
@@ -90,16 +92,33 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
             onChange={() => setF({ ...f, genders: toggle(f.genders, "M") as ("M" | "F")[] })} />
         </Group>
 
+        {setup.types.length ? (
+          <>
+            <Group label="Event type">
+              {setup.types.map((t) => (
+                <Check key={t.id} label={t.name} on={!!f.types?.includes(t.id)} count={count("types", t.id)}
+                  onChange={() => setF({ ...f, types: toggle(f.types, t.id) })} />
+              ))}
+            </Group>
+            <Group label="Never attended type">
+              {setup.types.map((t) => (
+                <Check key={t.id} label={t.name} on={!!f.excludeTypes?.includes(t.id)} count={count("excludeTypes", t.id)}
+                  onChange={() => setF({ ...f, excludeTypes: toggle(f.excludeTypes, t.id) })} />
+              ))}
+            </Group>
+          </>
+        ) : null}
+
         <Group label="Attended (category)">
           {brands.map((b) => (
-            <Check key={b} label={brandLabel(b)} on={!!f.brands?.includes(b)} count={facets.brand(b)}
+            <Check key={b} label={brandLabel(b, labels)} on={!!f.brands?.includes(b)} count={facets.brand(b)}
               onChange={() => setF({ ...f, brands: toggle(f.brands, b) })} />
           ))}
         </Group>
 
         <Group label="Never attended (category)">
           {brands.map((b) => (
-            <Check key={b} label={brandLabel(b)} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
+            <Check key={b} label={brandLabel(b, labels)} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
               onChange={() => setF({ ...f, excludeBrands: toggle(f.excludeBrands, b) })} />
           ))}
         </Group>
@@ -231,7 +250,7 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
                       <Cell><span className="truncate">{p.regency_name ?? p.province_name ?? "—"}</span></Cell>
                       <Cell>
                         <span className="truncate block text-muted">
-                          {p.brands.map((b) => brandLabel(b)).join(", ") || "—"}
+                          {p.brands.map((b) => brandLabel(b, labels)).join(", ") || "—"}
                         </span>
                       </Cell>
                       <Cell>

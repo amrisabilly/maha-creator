@@ -8,7 +8,7 @@ import { estimateCost, needsTypedConfirmation } from "@/lib/cost";
 import { mergeFields } from "@/lib/message";
 import {
   AGE_BANDS, BANDS, BAND_LABEL, brandLabel, SEGMENTS, SEGMENT_LABEL,
-  type AgeBand, type Band, type EventRow, type Filters, type Person, type Segment, type Template,
+  type AgeBand, type Band, type EventRow, type EventSetup, type Filters, type Person, type Segment, type Template,
 } from "@/lib/types";
 import { idr, num } from "@/components/ui";
 
@@ -18,9 +18,10 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
 }
 
 export function Composer({
-  people, templates, events, initial, tierOf, scored, summary: initialSummary, remote,
+  people, templates, events, setup, initial, tierOf, scored, summary: initialSummary, remote,
 }: {
   people: Person[]; templates: Template[]; events: EventRow[]; initial: Filters;
+  setup: Pick<EventSetup, "categories" | "types">;
   tierOf: Record<string, string>; scored: boolean;
   summary: AudienceSummary; remote: boolean;
 }) {
@@ -60,6 +61,7 @@ export function Composer({
   const audience = current.people;
   const reach = current.summary;
   const count = (group: string,value: string)=>current.summary.facets[group]?.[value] ?? 0;
+  const labels = Object.fromEntries(setup.categories.map((c) => [c.key, c.label]));
   const facets = {
     brand:(value: string)=>count("brands",value),exBrand:(value: string)=>count("excludeBrands",value),
     event:(value: string)=>count("events",value),exEvent:(value: string)=>count("excludeEvents",value),
@@ -124,15 +126,31 @@ export function Composer({
         {/* -------------------------------------------- 1. audience */}
         <Step n={1} title="Build the audience">
           <div className="grid sm:grid-cols-2 gap-4 text-xs">
+            {setup.types.length ? (
+              <>
+                <Group label="Event type">
+                  {setup.types.map((t) => (
+                    <Check key={t.id} label={t.name} on={!!f.types?.includes(t.id)} count={count("types", t.id)}
+                      onChange={() => setF({ ...f, types: toggle(f.types, t.id) })} />
+                  ))}
+                </Group>
+                <Group label="Never attended type">
+                  {setup.types.map((t) => (
+                    <Check key={t.id} label={t.name} on={!!f.excludeTypes?.includes(t.id)} count={count("excludeTypes", t.id)}
+                      onChange={() => setF({ ...f, excludeTypes: toggle(f.excludeTypes, t.id) })} />
+                  ))}
+                </Group>
+              </>
+            ) : null}
             <Group label="Attended (category)">
               {brands.map((b) => (
-                <Check key={b} label={brandLabel(b)} on={!!f.brands?.includes(b)} count={facets.brand(b)}
+                <Check key={b} label={brandLabel(b, labels)} on={!!f.brands?.includes(b)} count={facets.brand(b)}
                   onChange={() => setF({ ...f, brands: toggle(f.brands, b) })} />
               ))}
             </Group>
             <Group label="Never attended (category)">
               {brands.map((b) => (
-                <Check key={b} label={brandLabel(b)} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
+                <Check key={b} label={brandLabel(b, labels)} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
                   onChange={() => setF({ ...f, excludeBrands: toggle(f.excludeBrands, b) })} />
               ))}
             </Group>

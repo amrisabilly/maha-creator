@@ -1,7 +1,7 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import type { EventRow } from "@/lib/types";
+import type { EventRow, EventSetup } from "@/lib/types";
 import { Spinner, num } from "@/components/ui";
 import { EventForm } from "@/components/event-form";
 import { Toast } from "@/components/toast";
@@ -17,7 +17,7 @@ type Preview = {
   demographics_failures: { row: number; reason: string }[];
 };
 
-export function Importer({ events: initialEvents }: { events: EventRow[] }) {
+export function Importer({ events: initialEvents, setup }: { events: EventRow[]; setup: EventSetup }) {
   const [events, setEvents] = useState(initialEvents);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -28,7 +28,6 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
   const [done, setDone] = useState<{ newPeople: number; matchedPeople: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const brands = useMemo(() => [...new Set(events.map((e) => e.brand).filter(Boolean))].sort(), [events]);
 
   async function choose(f: File | null) {
     setFile(f); setPreview(null); setDone(null); setError(null);
@@ -85,10 +84,11 @@ export function Importer({ events: initialEvents }: { events: EventRow[] }) {
         ) : (
           <div className="mt-2">
             <EventForm
-              brands={brands}
+              events={events}
+              setup={setup}
               onCancel={() => setCreatingEvent(false)}
               onSaved={(ev) => {
-                setEvents((prev) => [...prev, { ...ev, brand: "", edition: null, event_date: "", city: null }]);
+                setEvents((prev) => [...prev, ev]);
                 setEventId(ev.id);
                 setCreatingEvent(false);
               }}
