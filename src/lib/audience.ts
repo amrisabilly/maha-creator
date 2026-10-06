@@ -19,7 +19,9 @@ export function summarizeAudience(people: Person[], f: Filters, eventIds: string
   for (const [group, values] of Object.entries(groups)) {
     const pool = filterPeople(people, { ...f, [group]: undefined });
     facets[group] = Object.fromEntries(values.map((value) => {
-      const selected: Filters = { [group]: [value] };
+      const selected: Filters = group === "events" && f.eventMatch === "all"
+        ? { events: [...new Set([...(f.events ?? []), value])], eventMatch: "all" }
+        : { [group]: [value] };
       return [value, filterPeople(pool, selected).length];
     }));
   }

@@ -38,6 +38,7 @@ before(async () => {
     await db.query("update profiles set role = $2 where id = $1", [id,role]);
   }
   await db.exec(`
+    insert into event_categories (key,label) values ('test','Test');
     insert into people (phone_e164,full_name) values ('+628100000001','Protected synthetic buyer');
     insert into events (brand,name,event_date) values ('test','Protected event','2026-01-01');
     insert into ticket_tiers (event_id,raw_label,display_name,price_idr,rank)
@@ -292,4 +293,35 @@ test("failed audit insertion rolls an entire batch deletion back", () => isolate
   assert.equal((await one("select count(*)::int as n from import_batches where id=$1",[result.batchId])).n,1);
   assert.equal((await one("select count(*)::int as n from orders where import_batch_id=$1",[result.batchId])).n,1);
   assert.equal((await one("select count(*)::int as n from tickets where ticket_code='import-ticket'")).n,1);
+}));
+
+test("all-event filtering and facet counts match demo semantics for arbitrary events", () => isolated(async () => {
+  await asUser(operator);
+  const a = await newEvent("LOK synthetic"), b = await newEvent("COS synthetic");
+  const future = await newEvent("Future synthetic");
+  await apply(planFor({ phone: "+628122222222", order: "overlap-a" }), a);
+  await apply(planFor({ phone: "+628122222222", order: "overlap-b" }), b);
+  await apply(planFor({ phone: "+628122222223", order: "only-a" }), a);
+  await asUser(viewer);
+  const people = (await db.query("select * from people_directory order by id")).rows;
+  const events = [a, b, future];
+  for (const filters of [
+    { events: [a, b] }, { events: [a, b], eventMatch: "any" },
+    { events: [a, b], eventMatch: "all" }, { events: [a, future], eventMatch: "all" },
+    { events: [a], eventMatch: "all" }, { events: [], eventMatch: "all" },
+    { events: [a, b], eventMatch: "all", excludeEvents: [b] },
+  ]) {
+    const expected = filterPeople(people, filters).map(p => p.id).sort();
+    const rpc = filters.eventMatch === "all" ? "search_people_all_events" : "search_people";
+    const summaryRpc = filters.eventMatch === "all" ? "audience_summary_all_events" : "audience_summary";
+    const actual = (await db.query(`select id from ${rpc}($1) order by id`, [JSON.stringify(filters)])).rows.map(p => p.id);
+    assert.deepEqual(actual, expected, JSON.stringify(filters));
+    const summary = (await one(`select ${summaryRpc}($1) as result`, [JSON.stringify(filters)])).result;
+    const demo = summarizeAudience(people, filters, events);
+    assert.equal(summary.total, demo.total);
+    for (const event of events) assert.equal(summary.facets.events[event] ?? 0, demo.facets.events[event]);
+    if (filters.eventMatch === "all" && filters.events.length === 2 && !filters.excludeEvents) {
+      assert.equal(actual.length, filters.events.includes(future) ? 0 : 1);
+    }
+  }
 }));

@@ -40,14 +40,14 @@ function demoPeople() {
 export async function getPeople(filters: Filters = {}): Promise<Person[]> {
   const db = await createClient();
   if (!db) return filterPeople(demoPeople(), filters);
-  return readPages<Person>((from,to) => db.rpc("search_people", { filters }).order("id").range(from,to));
+  return readPages<Person>((from,to) => db.rpc(filters.eventMatch === "all" ? "search_people_all_events" : "search_people", { filters }).order("id").range(from,to));
 }
 
 export async function getPeoplePage(filters: Filters = {}, page = 0, size = 100): Promise<Person[]> {
   if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1 || size > 200) throw new Error("Invalid page");
   const db = await createClient();
   if (!db) return filterPeople(demoPeople(), filters).slice(page * size,(page + 1) * size);
-  const { data,error } = await db.rpc("search_people",{ filters }).order("id").range(page * size,(page + 1) * size - 1);
+  const { data,error } = await db.rpc(filters.eventMatch === "all" ? "search_people_all_events" : "search_people",{ filters }).order("id").range(page * size,(page + 1) * size - 1);
   if (error) throw error;
   return (data ?? []) as Person[];
 }
@@ -55,7 +55,7 @@ export async function getPeoplePage(filters: Filters = {}, page = 0, size = 100)
 export async function getAudienceSummary(filters: Filters = {}): Promise<AudienceSummary> {
   const db = await createClient();
   if (!db) return summarizeAudience(demoPeople(),filters,demo.events.map((e)=>e.id));
-  const { data,error } = await db.rpc("audience_summary",{ filters });
+  const { data,error } = await db.rpc(filters.eventMatch === "all" ? "audience_summary_all_events" : "audience_summary",{ filters });
   if (error) throw error;
   return data as AudienceSummary;
 }

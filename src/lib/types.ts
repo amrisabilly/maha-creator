@@ -116,8 +116,9 @@ export type Filters = {
   brands?: string[];
   /** Never attended any event of these brands — this is the cross-promo lever. */
   excludeBrands?: string[];
-  /** Bought into at least one of these specific events (an edition, not a brand). */
+  /** Selected specific events (an edition, not a brand); defaults to any. */
   events?: string[];
+  eventMatch?: "any" | "all";
   /** Bought into none of these events — "came to COS 24, not to COS 25". */
   excludeEvents?: string[];
   segments?: Segment[];

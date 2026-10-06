@@ -1,4 +1,5 @@
 "use client";
+import { EventMatchSelect } from "@/components/event-match-select";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { filterPeople } from "@/lib/filter";
@@ -160,6 +161,8 @@ export function Composer({
               ))}
             </Group>
             <Group label="Bought this event">
+              <EventMatchSelect value={f.eventMatch ?? "any"}
+                onChange={(eventMatch) => setF({ ...f, eventMatch })} />
               {events.map((e) => (
                 <Check key={e.id} label={e.name} on={!!f.events?.includes(e.id)} count={facets.event(e.id)}
                   onChange={() => setF({ ...f, events: toggle(f.events, e.id) })} />

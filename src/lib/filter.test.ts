@@ -97,3 +97,17 @@ test("per-event filters separate editions, which brand filters cannot", () => {
   assert.equal(filterPeople(people, { events: ["cos24", "getreal4"] }).length, 3);
   assert.equal(filterPeople(people, { excludeEvents: ["cos24"] }).map((p) => p.id).join(), "3");
 });
+
+test("all events requires overlap, supports future event IDs, and preserves exclusions", () => {
+  const audience = [
+    { ...people[0], id: "both", event_ids: ["lok", "cos", "future-event"] },
+    { ...people[0], id: "lok-only", event_ids: ["lok"] },
+    { ...people[0], id: "cos-only", event_ids: ["cos"] },
+  ];
+  const ids = (f: Parameters<typeof filterPeople>[1]) => filterPeople(audience, f).map(p => p.id);
+  assert.deepEqual(ids({ events: ["lok", "cos"] }), ["both", "lok-only", "cos-only"]);
+  assert.deepEqual(ids({ events: ["lok", "cos"], eventMatch: "all" }), ["both"]);
+  assert.deepEqual(ids({ events: ["lok", "future-event"], eventMatch: "all" }), ["both"]);
+  assert.deepEqual(ids({ events: ["lok", "cos"], eventMatch: "all", excludeEvents: ["future-event"] }), []);
+  assert.equal(ids({ events: [], eventMatch: "all" }).length, 3);
+});

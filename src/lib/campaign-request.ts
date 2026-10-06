@@ -13,6 +13,9 @@ export function parseFilters(value: unknown): Filters {
     if (key === "q") {
       if (typeof val !== "string" || val.length > 300) throw new Error("Invalid search text");
       out.q = val;
+    } else if (key === "eventMatch") {
+      if (val !== "any" && val !== "all") throw new Error("Invalid event matching mode");
+      out.eventMatch = val;
     } else if (key === "reachable") {
       if (val !== null && val !== "wa" && val !== "email") throw new Error("Invalid reachability filter");
       out.reachable = val;

@@ -21,3 +21,12 @@ test("equivalent filter order produces a stable request fingerprint",()=>{
 test("search text and demo event IDs are passed as data",()=>{
   assert.deepEqual(parseFilters({q:"' OR true --",events:["e1"]}),{events:["e1"],q:"' OR true --"});
 });
+
+test("event match mode survives request parsing and rejects unsupported modes", () => {
+  assert.deepEqual(parseFilters({ events: ["lok", "cos"], eventMatch: "all" }),
+    { eventMatch: "all", events: ["cos", "lok"] });
+  assert.throws(() => parseFilters({ eventMatch: "either" }), /event matching mode/);
+  const any = parseCampaignRequest({ ...request, filter: { events: ["lok", "cos"], eventMatch: "any" } });
+  const all = parseCampaignRequest({ ...request, filter: { events: ["lok", "cos"], eventMatch: "all" } });
+  assert.notEqual(campaignRequestHash(any), campaignRequestHash(all));
+});
