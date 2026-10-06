@@ -10,7 +10,9 @@ import type { EventRow } from "@/lib/types";
  * text links — one predictable spot for actions per row, not a pair of
  * links competing with the buyer/ticket stats for attention.
  */
-export function EventActions({ event, brands }: { event: EventRow; brands: string[] }) {
+export function EventActions({ event, brands, canEdit = false, canDelete = false }: {
+  event: EventRow; brands: string[]; canEdit?: boolean; canDelete?: boolean;
+}) {
   const router = useRouter();
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [editing, setEditing] = useState(false);
@@ -27,6 +29,8 @@ export function EventActions({ event, brands }: { event: EventRow; brands: strin
     document.addEventListener("click", onDocClick);
     return () => document.removeEventListener("click", onDocClick);
   }, []);
+
+  if (!canEdit && !canDelete) return null;
 
   if (editing) {
     return (
@@ -50,20 +54,25 @@ export function EventActions({ event, brands }: { event: EventRow; brands: strin
             type="button"
             disabled={pending}
             onClick={() => start(async () => {
-              const res = await deleteEvent(event.id);
-              if (res.ok) router.refresh();
-              else { setError(res.error); setConfirming(false); }
+              setError(null);
+              try {
+                const res = await deleteEvent(event.id);
+                if (res.ok) { setConfirming(false); router.refresh(); }
+                else setError(res.error);
+              } catch {
+                setError("Could not confirm the deletion. Refresh the page and try again.");
+              }
             })}
             className="text-danger underline font-medium whitespace-nowrap disabled:opacity-40"
           >
             {pending ? "Deleting…" : "Yes, delete"}
           </button>
-          <button type="button" onClick={() => setConfirming(false)}
+          <button type="button" disabled={pending} onClick={() => setConfirming(false)}
                   className="text-muted underline whitespace-nowrap">
             Cancel
           </button>
         </span>
-        {error ? <p className="text-danger text-xs mt-1 max-w-xs">{error}</p> : null}
+        {error ? <p role="alert" className="text-danger text-xs mt-1 max-w-xs">{error}</p> : null}
       </div>
     );
   }
@@ -78,14 +87,14 @@ export function EventActions({ event, brands }: { event: EventRow; brands: strin
         ⋯
       </summary>
       <div className="absolute right-0 z-10 mt-1 card p-1 w-28 text-xs">
-        <button
+        {canEdit ? <button
           type="button"
           onClick={() => { if (detailsRef.current) detailsRef.current.open = false; setEditing(true); }}
           className="block w-full text-left px-2 py-1.5 rounded-md hover:bg-line/60"
         >
           Edit
-        </button>
-        <button
+        </button> : null}
+        {canDelete ? <button
           type="button"
           onClick={() => {
             if (detailsRef.current) detailsRef.current.open = false;
@@ -95,7 +104,7 @@ export function EventActions({ event, brands }: { event: EventRow; brands: strin
           className="block w-full text-left px-2 py-1.5 rounded-md text-danger hover:bg-danger/10"
         >
           Delete
-        </button>
+        </button> : null}
       </div>
     </details>
   );

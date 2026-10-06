@@ -6,11 +6,15 @@ import { TierPrices } from "@/components/tier-prices";
 import { NewEventPanel } from "@/components/new-event-panel";
 import { EventActions } from "@/components/event-actions";
 import { EventSection } from "@/components/event-section";
+import { createClient } from "@/lib/supabase/server";
 
 export default async function EventsPage() {
-  const [events, tiers, totals, pricing] = await Promise.all([
+  const db = await createClient();
+  const [events, tiers, totals, pricing, role] = await Promise.all([
     getEvents(), getTiers(), getEventTotals(), getPricingStatus(),
+    db ? db.rpc("app_role").then(({ data }) => data) : null,
   ]);
+  const canEdit = role === "admin" || role === "operator";
 
   const brands = [...new Set(events.map((e) => e.brand))].sort();
 
@@ -26,7 +30,7 @@ export default async function EventsPage() {
       {isDemo ? <DemoBanner /> : null}
 
       <div className="mb-6">
-        <NewEventPanel brands={brands} />
+        {canEdit ? <NewEventPanel brands={brands} /> : null}
       </div>
 
       {!pricing.complete ? (
@@ -69,7 +73,7 @@ export default async function EventsPage() {
                   {" "}· {num(ticketCount)} tickets · {idr(revenue)}
                 </p>
               }
-              actions={<EventActions event={e} brands={brands} />}
+              actions={<EventActions event={e} brands={brands} canEdit={canEdit} canDelete={role === "admin"} />}
             >
               {evTiers.length ? <TierPrices tiers={evTiers} /> : (
                 <p className="text-muted text-xs">No tiers imported yet.</p>

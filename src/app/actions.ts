@@ -123,9 +123,9 @@ export async function deleteEvent(id: string): Promise<ActionResult> {
     if (error.code === "23503") {
       return {
         ok: false,
-        error: "This event still has orders or an import history attached, so it can't be " +
-               "deleted — that would orphan real ticket sales. Only an event with nothing " +
-               "imported into it yet can be removed this way.",
+        error: "This event has sales, import history, or consent records attached. " +
+               "An admin can remove its imports in Settings → Import history first. " +
+               "Events with remaining sales or consent records cannot be deleted.",
       };
     }
     return { ok: false, error: error.message };
