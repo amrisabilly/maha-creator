@@ -43,5 +43,6 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|auth|_next/static|_next/image|favicon.ico).*)"],
+  // Icons and the logo load on the signed-out login page too.
+  matcher: ["/((?!login|auth|_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|maha-mark.png).*)"],
 };

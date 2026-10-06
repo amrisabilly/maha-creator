@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -22,11 +23,12 @@ const circle = "group relative w-12 h-12 shrink-0 rounded-full border flex items
   "transition-colors duration-150";
 const idle = "border-line text-muted hover:text-ink hover:border-muted";
 
+/** The Maha mark on a white tile — the artwork is drawn for a white ground. */
 export function Logo() {
   return (
     <Link href="/" aria-label="Maha Creators — dashboard"
-          className="w-12 h-12 rounded-full bg-signal text-on-signal flex items-center justify-center font-semibold text-base">
-      M
+          className="w-12 h-12 rounded-2xl bg-white overflow-hidden flex items-center justify-center shrink-0">
+      <Image src="/maha-mark.png" alt="" width={48} height={48} priority />
     </Link>
   );
 }
