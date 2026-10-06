@@ -54,7 +54,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           </dl>
           {p.needs_review ? (
             <p className="mt-3 text-xs text-signal">
-              Flagged for review — matched on email and a similar name, not merged automatically.
+              Flagged for review — this phone number bought tickets under more than one ID, so the
+              name, age, gender and region may belong to a companion rather than the buyer.
             </p>
           ) : null}
         </section>
