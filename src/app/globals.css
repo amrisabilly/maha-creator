@@ -145,3 +145,8 @@ summary::-webkit-details-marker { display: none; }
 
 /* A field the form has rejected. */
 [aria-invalid="true"] { border-color: var(--danger); }
+
+/* Artwork drawn per theme (the logo): show the one that suits the ground. */
+.only-light { display: none; }
+:root[data-theme="light"] .only-light { display: block; }
+:root[data-theme="light"] .only-dark { display: none; }

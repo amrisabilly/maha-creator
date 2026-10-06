@@ -23,12 +23,20 @@ const circle = "group relative w-12 h-12 shrink-0 rounded-full border flex items
   "transition-colors duration-150";
 const idle = "border-line text-muted hover:text-ink hover:border-muted";
 
-/** The Maha mark on a white tile — the artwork is drawn for a white ground. */
+/** The Maha mark, transparent: white on the dark theme, black on the light one. */
+export function MahaMark({ size }: { size: number }) {
+  return (
+    <>
+      <Image src="/maha-mark-light.png" alt="" width={size} height={size} priority className="only-dark" />
+      <Image src="/maha-mark-dark.png" alt="" width={size} height={size} priority className="only-light" />
+    </>
+  );
+}
+
 export function Logo() {
   return (
-    <Link href="/" aria-label="Maha Creators — dashboard"
-          className="w-12 h-12 rounded-2xl bg-white overflow-hidden flex items-center justify-center shrink-0">
-      <Image src="/maha-mark.png" alt="" width={48} height={48} priority />
+    <Link href="/" aria-label="Maha Creators — dashboard" className="w-12 h-12 flex items-center justify-center shrink-0">
+      <MahaMark size={48} />
     </Link>
   );
 }
