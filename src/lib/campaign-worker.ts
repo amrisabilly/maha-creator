@@ -46,3 +46,26 @@ export async function processCampaignQueue(
   if (finalized.error) throw finalized.error;
   return { processed: rows.length, sent, failed, unknown };
 }
+
+/**
+ * Repeated passes until the queue is empty or `budgetMs` has elapsed. A pass
+ * only starts inside the budget; one already running finishes (at most five
+ * recipients with 10 s provider timeouts each), so the caller's time limit must
+ * leave room for that. Keeping the budget under a minute stops a per-minute
+ * schedule from running two drains side by side and doubling the send rate.
+ */
+export async function drainCampaignQueue(
+  db: SupabaseClient, budgetMs: number,
+  pass: (db: SupabaseClient) => Promise<{ processed: number; sent: number; failed: number; unknown: number }> = processCampaignQueue,
+  now: () => number = Date.now,
+) {
+  const stop = now() + budgetMs;
+  const total = { processed: 0, sent: 0, failed: 0, unknown: 0, passes: 0 };
+  while (now() < stop) {
+    const r = await pass(db);
+    total.passes++;
+    total.processed += r.processed; total.sent += r.sent; total.failed += r.failed; total.unknown += r.unknown;
+    if (r.processed === 0) break;
+  }
+  return total;
+}

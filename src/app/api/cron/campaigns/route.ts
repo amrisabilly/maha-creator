@@ -1,11 +1,14 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { handleCampaignCron } from "@/lib/campaign-cron";
-import { processCampaignQueue } from "@/lib/campaign-worker";
+import { drainCampaignQueue } from "@/lib/campaign-worker";
 
 export const runtime = "nodejs";
-// Five sequential provider requests have 10s timeouts. Stay below the 2m lease.
-export const maxDuration = 60;
+// Runs every minute: passes start for up to 40 s, and a pass already started
+// may take up to ~55 s (five 10 s provider timeouts), so 120 s covers the
+// worst case while each pass stays inside its 2 minute lease.
+export const maxDuration = 120;
+const BUDGET_MS = 40_000;
 
 export async function GET(request: Request) {
   return handleCampaignCron(request, {
@@ -18,8 +21,8 @@ export async function GET(request: Request) {
     const db = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    // Exactly one bounded pass, with the existing lease/idempotency rules.
-    return processCampaignQueue(db);
+    // Bounded passes under the existing lease/idempotency rules.
+    return drainCampaignQueue(db, BUDGET_MS);
   });
 }
 

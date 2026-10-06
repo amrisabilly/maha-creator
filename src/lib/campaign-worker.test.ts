@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { processCampaignQueue } from "./campaign-worker.ts";
+import { drainCampaignQueue, processCampaignQueue } from "./campaign-worker.ts";
 import { DeliveryRejected } from "./send.ts";
 
 const row = { id:"recipient",campaign_id:"campaign",lease_token:"lease",payload:{channel:"email",to:"synthetic@example.test",subject:"Hi",body:"Hello"} };
@@ -49,4 +49,25 @@ test("a result persistence failure stops before sending another recipient",async
   await assert.rejects(processCampaignQueue(db,null,async()=>{delivered++;return "id";}),/Database unavailable/);
   assert.equal(delivered,1);
   assert.equal(calls.some((call)=>call.name === "finalize_campaign_jobs"),false);
+});
+
+test("drain repeats passes until the queue is empty", async () => {
+  const sizes = [5, 5, 2, 0];
+  let calls = 0;
+  const result = await drainCampaignQueue({} as SupabaseClient, 40_000, async () => {
+    const processed = sizes[calls++];
+    return { processed, sent: processed, failed: 0, unknown: 0 };
+  });
+  assert.equal(calls, 4);
+  assert.deepEqual(result, { processed: 12, sent: 12, failed: 0, unknown: 0, passes: 4 });
+});
+
+test("drain starts no new pass once its time budget is spent", async () => {
+  let clock = 0, calls = 0;
+  const result = await drainCampaignQueue({} as SupabaseClient, 10_000, async () => {
+    calls++; clock += 4_000;
+    return { processed: 5, sent: 4, failed: 1, unknown: 0 };
+  }, () => clock);
+  assert.equal(calls, 3);  // starts at 0, 4 s and 8 s; not at 12 s
+  assert.equal(result.failed, 3);
 });
