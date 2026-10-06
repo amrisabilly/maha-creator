@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getPerson, getPricingStatus, isDemo } from "@/lib/data";
+import { categoryLabels, getEventSetup, getPerson, getPricingStatus, isDemo } from "@/lib/data";
 import { brandLabel, SEGMENT_LABEL, SEGMENTS } from "@/lib/types";
 import { DemoBanner, PageHeader, ScoreGauge, Table, Td, Th, date, idr, num } from "@/components/ui";
 
@@ -21,7 +21,8 @@ const COMPONENTS = [
 
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [found, pricing] = await Promise.all([getPerson(id), getPricingStatus()]);
+  const [found, pricing, setup] = await Promise.all([getPerson(id), getPricingStatus(), getEventSetup()]);
+  const labels = categoryLabels(setup);
   if (!found) notFound();
   const { person: p, history } = found;
 
@@ -134,7 +135,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
               {history.map((h) => (
                 <tr key={h.order.id}>
                   <Td>{h.event?.name ?? "—"}</Td>
-                  <Td>{h.event ? brandLabel(h.event.brand) : "—"}</Td>
+                  <Td>{h.event ? brandLabel(h.event.brand, labels) : "—"}</Td>
                   <Td>{h.tier?.display_name ?? "—"}</Td>
                   <Td right tnum>{h.quantity}</Td>
                   <Td right tnum>{idr(h.tier?.price_idr)}</Td>

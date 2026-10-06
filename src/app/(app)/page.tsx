@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getDataHealth, getEvents, getEventSetup, getAudienceSummary, getEventTotals, getPricingStatus, isDemo } from "@/lib/data";
+import { categoryLabels, getDataHealth, getEvents, getEventSetup, getAudienceSummary, getEventTotals, getPricingStatus, isDemo } from "@/lib/data";
 import { analyzeTypes } from "@/lib/type-analysis";
 import { TypeBreakdown } from "@/components/type-breakdown";
 import { DataHealthPanel } from "@/components/data-health";
@@ -30,6 +30,7 @@ export default async function Dashboard() {
   const [summary, events, pricing, totals, health, setup] = await Promise.all([
     getAudienceSummary(), getEvents(), getPricingStatus(), getEventTotals(), getDataHealth(), getEventSetup(),
   ]);
+  const labels = categoryLabels(setup);
   const byType = analyzeTypes({ setup, events, totals, peopleByType: summary.facets.types ?? {} });
 
   const { wa, email, noAge, total } = summary;
@@ -132,7 +133,7 @@ export default async function Dashboard() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{e.name}</span>
                       <span className="block text-xs text-muted truncate">
-                        {brandLabel(e.brand)} · {date(e.event_date)}
+                        {brandLabel(e.brand, labels)} · {date(e.event_date)}
                       </span>
                     </span>
                     <span className="text-right shrink-0">

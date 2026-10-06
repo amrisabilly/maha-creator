@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getEventAnalysis, isDemo } from "@/lib/data";
+import { categoryLabels, getEventAnalysis, getEventSetup, isDemo } from "@/lib/data";
 import { brandLabel } from "@/lib/types";
 import { eventDateRange } from "@/lib/event-input";
 import { DemoBanner, LineChart, PageHeader, PillButton, Stat, Table, Td, Th, date, idr, idrShort, num } from "@/components/ui";
@@ -41,7 +41,7 @@ function Card({ title, children, note }: { title: string; children: React.ReactN
 
 export default async function EventAnalysisPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const found = await getEventAnalysis(id);
+  const [found, setup] = await Promise.all([getEventAnalysis(id), getEventSetup()]);
   if (!found) notFound();
   const { event, analysis: a } = found;
   const { totals, audience } = a;
@@ -52,7 +52,7 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
       <PageHeader title={event.name} eyebrow={
         <>
           <Link href="/events" className="hover:text-ink">Events</Link> /{" "}
-          <Link href={`/series/${event.brand}`} className="hover:text-ink underline">{brandLabel(event.brand)}</Link>{event.city ? ` · ${event.city}` : ""} · {eventDateRange(event.event_date, event.end_date) || "date set by first import"}
+          <Link href={`/series/${event.brand}`} className="hover:text-ink underline">{brandLabel(event.brand, categoryLabels(setup))}</Link>{event.city ? ` · ${event.city}` : ""} · {eventDateRange(event.event_date, event.end_date) || "date set by first import"}
           {totals.firstSale ? ` · tickets sold ${eventDateRange(totals.firstSale, totals.lastSale)}` : ""}
         </>
       }>
