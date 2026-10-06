@@ -141,7 +141,12 @@ export function Composer({
                   ))}
                 </Group>
               </>
-            ) : null}
+            ) : (
+              <Group label="Event type">
+                <a href="/settings#event-setup" className="text-signal underline">Set up event types</a>
+                <span className="text-muted">Festival, Nightlife… then tick them on each series.</span>
+              </Group>
+            )}
             <Group label="Attended (category)">
               {brands.map((b) => (
                 <Check key={b} label={brandLabel(b, labels)} on={!!f.brands?.includes(b)} count={facets.brand(b)}

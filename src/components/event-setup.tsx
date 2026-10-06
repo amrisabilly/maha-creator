@@ -23,7 +23,7 @@ export function EventSetupManager({ setup, canEdit }: { setup: EventSetup; canEd
   });
 
   return (
-    <div className="grid lg:grid-cols-3 gap-4" aria-busy={pending}>
+    <div className="grid lg:grid-cols-[1fr_1.5fr_1fr] gap-4" aria-busy={pending}>
       {error ? <p role="alert" className="lg:col-span-3 text-danger text-xs">{error}</p> : null}
 
       <Panel title="Event types" note="Your own segments — Festival, Nightlife, Concert… A series can have several.">
@@ -114,7 +114,7 @@ function Row({ name, meta, canEdit, onRename, onDelete, deleteNote, bare }: {
   }
   return (
     <div className={cls}>
-      <span className="flex-1 min-w-0 truncate">{name}</span>
+      <span className="flex-1 min-w-0 break-words">{name}</span>
       <span className="text-xs text-muted tnum whitespace-nowrap">{meta}</span>
       {canEdit ? (
         confirming ? (

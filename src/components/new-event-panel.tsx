@@ -14,7 +14,7 @@ export function NewEventPanel({ events, setup }: { events: EventRow[]; setup: Ev
   }
 
   return (
-    <div className="mb-6">
+    <div className="mb-6 basis-full">
       <EventForm
         events={events}
         setup={setup}

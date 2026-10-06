@@ -35,7 +35,12 @@ export default async function EventsPage() {
       {isDemo ? <DemoBanner /> : null}
 
       <div className="mb-6">
-        {canEdit ? <NewEventPanel events={events} setup={setup} /> : null}
+        <div className="flex flex-wrap items-center gap-3">
+          {canEdit ? <NewEventPanel events={events} setup={setup} /> : null}
+          <Link href="/settings#event-setup" className="text-xs text-muted underline hover:text-ink">
+            Categories, event types &amp; cities
+          </Link>
+        </div>
       </div>
 
       {!pricing.complete ? (
