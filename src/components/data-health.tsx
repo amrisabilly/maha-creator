@@ -35,12 +35,6 @@ export function DataHealthPanel({ health: h }: { health: DataHealth }) {
         Re-import {h.unlinkedFiles.length ? h.unlinkedFiles.join(" and ") : "the original exports"} to link them; nothing is duplicated.</>,
       fix: { href: "/import", label: "Re-import" } });
   }
-  if (h.needsReview) {
-    issues.push({ level: "error",
-      text: <><b className="font-medium">{num(h.needsReview)} people</b> are flagged for review: one phone number bought under
-        several IDs, so their name and demographics may be a companion&apos;s.</>,
-      fix: { href: "/people", label: "Review" } });
-  }
   for (const e of h.eventsWithoutSales) {
     issues.push({ level: "warning", text: <><b className="font-medium">{e.event}</b> has no sales imported yet.</>,
       fix: { href: "/import", label: "Import" } });

@@ -40,6 +40,9 @@ export async function POST(req: Request) {
     // An event created without a show date takes it from the data: the last day tickets were sold.
     const filled = await db.rpc("fill_event_date_from_sales", { target: eventId });
     if (filled.error) throw filled.error;
+    // Demographics that may be a companion's are dropped rather than queued for review.
+    const cleared = await db.rpc("clear_ambiguous_people");
+    if (cleared.error) throw cleared.error;
 
     return NextResponse.json({
       ...result,

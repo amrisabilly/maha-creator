@@ -122,13 +122,15 @@ test("planning the same file twice produces an identical plan", () => {
   assert.deepEqual(a, b);
 });
 
-test("two different NIKs on one phone in a file become one person, flagged", () => {
+test("two different NIKs on one phone become one person without the doubtful demographics", () => {
   const p = planImport(file([
     { phoneRaw: "6288220047866", idNumber: "3404021502040001", ticketCode: "t1", orderId: "o1" },
     { phoneRaw: "6288220047866", idNumber: "3404025502040001", ticketCode: "t2", orderId: "o2" },
   ]), SALT, NOW);
   assert.equal(p.people.length, 1);
-  assert.equal(p.people[0].needs_review, true);
+  assert.equal(p.people[0].needs_review, false);
+  assert.deepEqual([p.people[0].dob, p.people[0].gender, p.people[0].nik_hash, p.people[0].demographics_source],
+    [null, null, null, "undecodable"]);
 });
 
 const existing = (over: Partial<ExistingPerson> = {}): ExistingPerson => ({
@@ -182,7 +184,7 @@ test("never overwrites manually corrected demographics", () => {
 test("a phone shared by a different NIK attaches the purchase but changes nothing", () => {
   assert.deepEqual(
     personPatch(existing({ nik_hash: "other" }), incoming(), { ...opts, conflict: true }),
-    { needs_review: true },
+    {},
   );
 });
 

@@ -182,15 +182,20 @@ export function planImport(parsed: ParsedFile, salt: string, now = new Date()): 
   };
 }
 
-/** Prefers the version that actually decoded, so one bad row cannot blank a person. */
+/**
+ * Prefers the version that actually decoded, so one bad row cannot blank a
+ * person. When one phone carries two different NIKs (a buyer and a companion)
+ * there's no telling whose age, gender and region belong to the phone's owner,
+ * so none are kept: the person, their contact details and purchases stay,
+ * the doubtful demographics don't.
+ */
 function preferRicher(a: PlannedPerson, b: PlannedPerson): PlannedPerson {
   const winner = a.demographics_source === "nik" ? a : b.demographics_source === "nik" ? b : a;
   const sharedPhone = !!a.nik_hash && !!b.nik_hash && a.nik_hash !== b.nik_hash;
-  return {
-    ...winner,
-    email: winner.email ?? a.email ?? b.email,
-    needs_review: a.needs_review || b.needs_review || sharedPhone,
-  };
+  const merged = { ...winner, email: winner.email ?? a.email ?? b.email, needs_review: false };
+  if (!sharedPhone && !a.needs_review && !b.needs_review) return merged;
+  return { ...merged, dob: null, gender: null, province_code: null, regency_code: null,
+    nik_hash: null, demographics_source: "undecodable" };
 }
 
 export type ExistingPerson = {
@@ -224,10 +229,9 @@ export function personPatch(
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
 
-  if (opts.conflict) {
-    patch.needs_review = true;
-    return patch;
-  }
+  // The phone already belongs to someone with a different NIK: attach the
+  // purchase, change nothing about who they are.
+  if (opts.conflict) return patch;
 
   if (!existing.nik_hash && incoming.nik_hash) patch.nik_hash = incoming.nik_hash;
 
