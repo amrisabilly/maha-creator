@@ -11,11 +11,13 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, hasDatabase } from "@/lib/supabase/con
 export async function proxy(req: NextRequest) {
   if (!hasDatabase) return NextResponse.next();
 
-  const res = NextResponse.next({ request: req });
+  let res = NextResponse.next({ request: req });
   const db = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
       getAll: () => req.cookies.getAll(),
       setAll: (list) => {
+        for (const { name, value } of list) req.cookies.set(name, value);
+        res = NextResponse.next({ request: req });
         for (const { name, value, options } of list) res.cookies.set(name, value, options);
       },
     },
@@ -30,6 +32,10 @@ export async function proxy(req: NextRequest) {
     const to = req.nextUrl.clone();
     to.pathname = "/login";
     return NextResponse.redirect(to);
+  }
+  const { data: profile, error } = await db.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
+  if (error || !profile || !["admin", "operator", "viewer"].includes(profile.role)) {
+    return new NextResponse("Your account is awaiting approval from an administrator.", { status: 403 });
   }
   return res;
 }

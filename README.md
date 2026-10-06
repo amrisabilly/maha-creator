@@ -6,6 +6,8 @@ campaigns go out to filtered slices of it.
 
 Built to the PRD in this repo's brief. Phases 1–6.
 
+Recent security, campaign queue, transactional import/deletion, and pagination changes require the new migrations and worker setup. See [rollout instructions](docs/review-fixes-rollout.md).
+
 ---
 
 ## Running it

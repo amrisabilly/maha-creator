@@ -2,12 +2,13 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { filterPeople, reachability } from "@/lib/filter";
 import {
   AGE_BANDS, BANDS, BAND_LABEL, BRAND_LABEL, SEGMENTS, SEGMENT_LABEL,
   type AgeBand, type Band, type EventRow, type Filters, type Person, type Segment,
 } from "@/lib/types";
 import { ScoreCell, num } from "@/components/ui";
+import { useAudience } from "@/components/use-audience";
+import type { AudienceSummary } from "@/lib/audience";
 
 const COLS = "minmax(160px,1.6fr) 140px 56px 56px minmax(120px,1fr) minmax(140px,1.2fr) 200px 110px";
 
@@ -17,10 +18,14 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
   return next.length ? next : undefined;
 }
 
-export function PeopleView({ people, initial, events, scored }: {
-  people: Person[]; initial: Filters; events: EventRow[]; scored: boolean;
+export function PeopleView({ people, initial, events, scored, summary: initialSummary, remote }: {
+  people: Person[]; initial: Filters; events: EventRow[]; scored: boolean; summary: AudienceSummary; remote: boolean;
 }) {
-  const [f, setF] = useState<Filters>(initial);
+  const [f, setFilters] = useState<Filters>(initial);
+  const [page,setPage] = useState(0);
+  const setF = (next: Filters)=>{ setFilters(next); setPage(0); };
+  const eventIds = useMemo(()=>events.map((e)=>e.id),[events]);
+  const current = useAudience(people,initialSummary,f,remote,eventIds,page);
   const [views, setViews] = useState<{ name: string; filter: Filters }[]>([]);
 
   // Saved views live in the browser until the saved_views table is live.
@@ -32,42 +37,17 @@ export function PeopleView({ people, initial, events, scored }: {
     try { localStorage.setItem("savedViews", JSON.stringify(next)); } catch {}
   };
 
-  const rows = useMemo(() => filterPeople(people, f), [people, f]);
-  const reach = useMemo(() => reachability(rows), [rows]);
-
-  const provinces = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const p of people) if (p.province_code) m.set(p.province_code, p.province_name ?? p.province_code);
-    return [...m].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [people]);
-
-  const brands = useMemo(
-    () => [...new Set(people.flatMap((p) => p.brands))].sort(),
-    [people],
-  );
-
-  /**
-   * How many people each checkbox would leave — counted with that box's own
-   * group ignored, the way facet counts work. A filter that returns nobody used
-   * to look identical to one that returns everybody until you clicked it.
-   */
-  const facets = useMemo(() => {
-    const without = (k: keyof Filters) => filterPeople(people, { ...f, [k]: undefined });
-    const age = without("ageBands"), gender = without("genders");
-    const brand = without("brands"), exBrand = without("excludeBrands");
-    const ev = without("events"), exEv = without("excludeEvents");
-    const band = without("bands"), seg = without("segments");
-    return {
-      age: (b: AgeBand) => age.filter((p) => p.age_band === b).length,
-      gender: (g: "M" | "F") => gender.filter((p) => p.gender === g).length,
-      brand: (b: string) => brand.filter((p) => p.brands.includes(b)).length,
-      exBrand: (b: string) => exBrand.filter((p) => !p.brands.includes(b)).length,
-      event: (id: string) => ev.filter((p) => p.event_ids?.includes(id)).length,
-      exEvent: (id: string) => exEv.filter((p) => !p.event_ids?.includes(id)).length,
-      band: (b: Band) => band.filter((p) => p.band === b).length,
-      segment: (s: Segment) => seg.filter((p) => p.segments[s]).length,
-    };
-  }, [people, f]);
+  const rows = current.people;
+  const reach = current.summary;
+  const provinces = current.summary.provinces.map((p)=>[p.code,p.name] as const);
+  const brands = current.summary.brands;
+  const count = (group: string,value: string)=>current.summary.facets[group]?.[value] ?? 0;
+  const facets = {
+    age:(value: string)=>count("ageBands",value), gender:(value: string)=>count("genders",value),
+    brand:(value: string)=>count("brands",value),exBrand:(value: string)=>count("excludeBrands",value),
+    event:(value: string)=>count("events",value),exEvent:(value: string)=>count("excludeEvents",value),
+    band:(value: string)=>count("bands",value),segment:(value: string)=>count("segments",value),
+  };
 
   const parentRef = useRef<HTMLDivElement>(null);
   const virt = useVirtualizer({
@@ -206,10 +186,10 @@ export function PeopleView({ people, initial, events, scored }: {
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-4 mb-2">
           <p className="tnum">
-            <span className="text-base">{num(rows.length)}</span>{" "}
+            <span className="text-base">{num(current.summary.total)}</span>{" "}
             <span className="text-muted">
-              {rows.length === 1 ? "person" : "people"}
-              {active > 0 ? ` of ${num(people.length)}` : ""}
+              {current.summary.total === 1 ? "person" : "people"}
+              {active > 0 ? ` of ${num(current.summary.databaseTotal)}` : ""}
             </span>
           </p>
           <p className="text-xs text-muted tnum">
@@ -217,7 +197,9 @@ export function PeopleView({ people, initial, events, scored }: {
           </p>
         </div>
 
-        <div className="card overflow-hidden" role="table" aria-rowcount={rows.length}>
+        {current.loading ? <p className="text-xs text-muted mb-2">Updating audience…</p> : null}
+        {current.error ? <p className="text-xs text-danger mb-2">{current.error}</p> : null}
+        <div className="card overflow-hidden" role="table" aria-rowcount={current.summary.total}>
           <div role="row" className="grid gap-0 border-b border-line text-xs text-muted"
                style={{ gridTemplateColumns: COLS }}>
             {["Name", "Phone", "Age", "Sex", "Region", "Events", "Buying power", "Last purchase"].map((h, i) => (
@@ -272,6 +254,14 @@ export function PeopleView({ people, initial, events, scored }: {
             )}
           </div>
         </div>
+
+        {remote ? (
+          <div className="flex items-center gap-3 mt-2 text-xs">
+            <button type="button" disabled={current.loading || page === 0} onClick={()=>setPage(page-1)}>Previous</button>
+            <span>Page {page+1} of {Math.max(1,Math.ceil(current.summary.total/100))}</span>
+            <button type="button" disabled={current.loading || (page+1)*100 >= current.summary.total} onClick={()=>setPage(page+1)}>Next</button>
+          </div>
+        ) : null}
 
         <div className="flex gap-4 mt-2 text-xs">
           <a

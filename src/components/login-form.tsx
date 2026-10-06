@@ -30,7 +30,7 @@ export function LoginForm() {
     setBusy(true); setError(null);
     const { error } = await db.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${location.origin}/auth/callback` },
+      options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/auth/callback` },
     });
     setBusy(false);
     if (error) setError(error.message);

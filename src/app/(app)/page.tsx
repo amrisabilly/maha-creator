@@ -1,24 +1,16 @@
 import Link from "next/link";
-import { getEvents, getPeople, getPricingStatus, isDemo } from "@/lib/data";
+import { getEvents, getAudienceSummary, getPricingStatus, isDemo } from "@/lib/data";
 import { BRAND_LABEL, BANDS, AGE_BANDS, BAND_LABEL } from "@/lib/types";
 import { DemoBanner, PageHeader, PillButton, Stat, Table, Td, Th, num, date } from "@/components/ui";
 
 export default async function Dashboard() {
-  const [people, events, pricing] = await Promise.all([getPeople(), getEvents(), getPricingStatus()]);
+  const [summary, events, pricing] = await Promise.all([getAudienceSummary(), getEvents(), getPricingStatus()]);
 
-  const wa = people.filter((p) => !!p.phone_e164).length;
-  const email = people.filter((p) => !!p.email).length;
-  const bandCounts = BANDS.map((b) => [b, people.filter((p) => p.band === b).length] as const);
-  const ageCounts = AGE_BANDS.map((b) => [b, people.filter((p) => p.age_band === b).length] as const);
-  const noAge = people.filter((p) => p.age_band === null).length;
+  const { wa, email, noAge } = summary;
+  const bandCounts = BANDS.map((b) => [b, summary.facets.bands[b] ?? 0] as const);
+  const ageCounts = AGE_BANDS.map((b) => [b, summary.facets.ageBands[b] ?? 0] as const);
 
-  const regions = Object.entries(
-    people.reduce<Record<string, number>>((a, p) => {
-      const k = p.province_name ?? p.province_code ?? "Unknown";
-      a[k] = (a[k] ?? 0) + 1;
-      return a;
-    }, {}),
-  ).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const regions = summary.regions;
 
   const max = Math.max(...bandCounts.map(([, n]) => n), 1);
   const ageMax = Math.max(...ageCounts.map(([, n]) => n), 1);
@@ -31,11 +23,11 @@ export default async function Dashboard() {
       {isDemo ? <DemoBanner /> : null}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <Stat label="People" value={num(people.length)} href="/people" />
+        <Stat label="People" value={num(summary.total)} href="/people" />
         <Stat label="Reachable on WhatsApp" value={num(wa)} href="/people?reachable=wa"
-          hint={`${Math.round((wa / Math.max(people.length, 1)) * 100)}% of the database`} />
+          hint={`${Math.round((wa / Math.max(summary.total, 1)) * 100)}% of the database`} />
         <Stat label="Reachable by email" value={num(email)} href="/people?reachable=email"
-          hint={`${Math.round((email / Math.max(people.length, 1)) * 100)}% of the database`} />
+          hint={`${Math.round((email / Math.max(summary.total, 1)) * 100)}% of the database`} />
         <Stat label="Events" value={num(events.length)} href="/events" />
       </div>
 

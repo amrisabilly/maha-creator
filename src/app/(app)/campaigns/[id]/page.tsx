@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { chunk } from "@/lib/chunk";
 import { PageHeader, Table, Td, Th, date, idr, num } from "@/components/ui";
+import { CampaignProgress } from "@/components/campaign-progress";
 
 /**
  * Every send writes a row per recipient; without this screen that record was
@@ -17,11 +18,21 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const { data: campaign } = await db.from("campaigns").select("*").eq("id", id).maybeSingle();
   if (!campaign) notFound();
 
-  const { data } = await db.from("campaign_recipients").select("*").eq("campaign_id", id);
-  const rows = data ?? [];
+  const rows: { id: string; person_id: string | null; status: string; error: string | null;
+    provider_id: string | null; sent_at: string | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data,error } = await db.from("campaign_recipients")
+      .select("id,person_id,status,error,provider_id,sent_at").eq("campaign_id",id).order("id").range(from,from+999);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const { data: role } = await db.rpc("app_role");
+  const { data: auth } = await db.auth.getUser();
+  const canProcess = role === "admin" || (role === "operator" && auth.user?.id === campaign.created_by);
 
   const people = new Map<string, { full_name: string; phone_e164: string; email: string | null }>();
-  for (const ids of chunk(rows.map((r) => r.person_id))) {
+  for (const ids of chunk(rows.map((r) => r.person_id).filter((id): id is string => !!id))) {
     const { data: batch } = await db
       .from("people").select("id, full_name, phone_e164, email").in("id", ids);
     for (const p of batch ?? []) people.set(p.id, p);
@@ -56,6 +67,11 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         </tbody>
       </Table>
 
+      {campaign.status === "sending" && canProcess ? <CampaignProgress campaignId={id} /> : null}
+      {count("unknown") > 0 ? (
+        <p className="text-xs text-danger my-4">Some delivery outcomes are unknown. Check the provider records before sending those messages again.</p>
+      ) : null}
+
       <h2 className="text-xs text-muted mt-8 mb-2">Recipients</h2>
       {sorted.length ? (
         <Table>
@@ -64,13 +80,13 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           </thead>
           <tbody>
             {sorted.map((r) => {
-              const p = people.get(r.person_id);
+              const p = r.person_id ? people.get(r.person_id) : undefined;
               return (
                 <tr key={r.id}>
                   <Td>
-                    <Link href={`/people/${r.person_id}`} className="underline">
+                    {r.person_id ? <Link href={`/people/${r.person_id}`} className="underline">
                       {p?.full_name ?? "Deleted person"}
-                    </Link>
+                    </Link> : "Operator test"}
                   </Td>
                   <Td>{campaign.channel === "wa" ? p?.phone_e164 : p?.email ?? "—"}</Td>
                   <Td><span className={r.status === "failed" ? "text-danger" : ""}>{r.status}</span></Td>

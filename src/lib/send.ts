@@ -4,6 +4,7 @@
 // blast tools get numbers banned, reliably, right before an event (PRD §9.1).
 // Email goes through Resend — never our own SMTP.
 import { Resend } from "resend";
+export { mergeFields, waParams } from "./message.ts";
 
 export type SendResult = {
   person_id: string;
@@ -20,18 +21,8 @@ export const EMAIL_FROM = process.env.EMAIL_FROM ?? "";
 export const waConfigured = Boolean(WA_TOKEN && WA_PHONE_ID);
 export const emailConfigured = Boolean(RESEND_KEY && EMAIL_FROM);
 
-export function mergeFields(body: string, vars: Record<string, string>) {
-  return body.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
-}
-
-/**
- * Meta templates take positional {{1}},{{2}}… parameters. Our template body is
- * written with named fields in the same order as the approved text, so
- * "Halo {{name}}, tiket {{event}}" sends [name, event].
- */
-export function waParams(body: string, vars: Record<string, string>) {
-  return [...body.matchAll(/\{\{(\w+)\}\}/g)].map(([, k]) => vars[k] || "-");
-}
+/** A provider rejection confirms that the message was not accepted. */
+export class DeliveryRejected extends Error {}
 
 export async function sendWhatsApp(
   to: string,
@@ -39,8 +30,10 @@ export async function sendWhatsApp(
   language: string,
   params: string[],
 ): Promise<string | undefined> {
+  if (!waConfigured) throw new DeliveryRejected("WhatsApp is not configured");
   const res = await fetch(`https://graph.facebook.com/v21.0/${WA_PHONE_ID}/messages`, {
     method: "POST",
+    signal: AbortSignal.timeout(10_000),
     headers: {
       Authorization: `Bearer ${WA_TOKEN}`,
       "Content-Type": "application/json",
@@ -60,7 +53,11 @@ export async function sendWhatsApp(
   });
 
   const json = await res.json();
-  if (!res.ok) throw new Error(json?.error?.message ?? `WhatsApp API returned ${res.status}`);
+  if (!res.ok) {
+    const message = json?.error?.message ?? `WhatsApp API returned ${res.status}`;
+    if (res.status < 500) throw new DeliveryRejected(message);
+    throw new Error(message);
+  }
   return json?.messages?.[0]?.id;
 }
 
@@ -82,9 +79,14 @@ function toResend(e: Email) {
   };
 }
 
-export async function sendEmail(e: Email) {
-  const { data, error } = await new Resend(RESEND_KEY).emails.send(toResend(e));
-  if (error) throw new Error(error.message);
+export async function sendEmail(e: Email, idempotencyKey?: string) {
+  if (!emailConfigured) throw new DeliveryRejected("Email is not configured");
+  const options = { idempotencyKey, signal: AbortSignal.timeout(10_000) };
+  const { data, error } = await new Resend(RESEND_KEY).emails.send(toResend(e), options);
+  if (error) {
+    if (error.statusCode && error.statusCode < 500) throw new DeliveryRejected(error.message);
+    throw new Error(error.message);
+  }
   return data?.id;
 }
 

@@ -1,4 +1,4 @@
-import { getEvents, getPeople, getPricingStatus, isDemo } from "@/lib/data";
+import { getEvents, getPeople, getPeoplePage, getAudienceSummary, getPricingStatus, isDemo } from "@/lib/data";
 import { AGE_BANDS, BANDS, SEGMENTS,
   type AgeBand, type Band, type Filters, type Segment } from "@/lib/types";
 import { DemoBanner, PageHeader } from "@/components/ui";
@@ -36,15 +36,16 @@ export default async function PeoplePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [people, sp, events, pricing] = await Promise.all([
-    getPeople(), searchParams, getEvents(), getPricingStatus(),
+  const initial = filtersFrom(await searchParams);
+  const [people, summary, events, pricing] = await Promise.all([
+    isDemo ? getPeople() : getPeoplePage(initial), getAudienceSummary(initial), getEvents(), getPricingStatus(),
   ]);
   return (
     <>
       <PageHeader title="People" />
       {isDemo ? <DemoBanner /> : null}
-      <PeopleView people={people} initial={filtersFrom(sp)} events={events}
-                  scored={pricing.complete} />
+      <PeopleView people={people} initial={initial} events={events}
+                  scored={pricing.complete} summary={summary} remote={!isDemo} />
     </>
   );
 }

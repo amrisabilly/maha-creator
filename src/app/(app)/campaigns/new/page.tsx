@@ -1,5 +1,5 @@
-import { getEvents, getOrders, getPeople, getPricingStatus, getTemplates, getTickets, getTiers, isDemo } from "@/lib/data";
-import { latestTierByPerson } from "@/lib/campaign";
+import { getEvents, getPeople, getPeoplePage, getAudienceSummary, getPricingStatus, getTemplates, isDemo } from "@/lib/data";
+import { parseFilters } from "@/lib/campaign-request";
 import { emailConfigured, waConfigured } from "@/lib/send";
 import type { Filters } from "@/lib/types";
 import { DemoBanner, PageHeader } from "@/components/ui";
@@ -10,17 +10,16 @@ export default async function NewCampaignPage({
 }: {
   searchParams: Promise<{ filter?: string }>;
 }) {
-  const [people, templates, events, sp, orders, tickets, tiers, pricing] = await Promise.all([
-    getPeople(), getTemplates(), getEvents(), searchParams, getOrders(), getTickets(), getTiers(),
-    getPricingStatus(),
-  ]);
-  const tierOf = Object.fromEntries(latestTierByPerson(orders, tickets, tiers));
-
   // The people screen can hand over an audience it already built.
   let initial: Filters = {};
+  const sp = await searchParams;
   if (sp.filter) {
-    try { initial = JSON.parse(sp.filter) as Filters; } catch {}
+    try { initial = parseFilters(JSON.parse(sp.filter)); } catch {}
   }
+  const [people, templates, events, pricing, summary] = await Promise.all([
+    isDemo ? getPeople() : getPeoplePage(initial), getTemplates(), getEvents(), getPricingStatus(), getAudienceSummary(initial),
+  ]);
+  const tierOf = Object.fromEntries(people.map((p)=>[p.id,p.latest_tier_name ?? ""]));
 
   const missing = [
     !waConfigured ? "WhatsApp" : null,
@@ -41,7 +40,7 @@ export default async function NewCampaignPage({
         </p>
       ) : null}
       <Composer people={people} templates={templates} events={events} initial={initial}
-                tierOf={tierOf} scored={pricing.complete} />
+                tierOf={tierOf} scored={pricing.complete} summary={summary} remote={!isDemo} />
     </>
   );
 }

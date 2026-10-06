@@ -21,7 +21,9 @@ export async function planFromRequest(req: Request): Promise<{
   const form = await req.formData();
   const file = form.get("file");
   if (!(file instanceof File)) throw new Error("No file was uploaded");
+  if (file.size > 10 * 1024 * 1024) throw new Error("The export must be smaller than 10 MB");
 
   const parsed = parseArtatixWorkbook(Buffer.from(await file.arrayBuffer()));
+  if (parsed.rows.length > 20_000) throw new Error("An import can contain at most 20,000 ticket rows");
   return { filename: file.name, parsed, plan: planImport(parsed, requireSalt()) };
 }

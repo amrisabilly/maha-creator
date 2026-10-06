@@ -1,185 +1,146 @@
-// The single read path for every screen.
-//
-// With a database configured it queries the views from
-// supabase/migrations/0003_views.sql. Without one it serves the generated demo
-// dataset, so the UI is reviewable before the project is provisioned.
+// Database reads are scoped at the source; fixture data is used only in demo mode.
 import fixtures from "./fixtures.json" with { type: "json" };
 import { createClient } from "./supabase/server.ts";
 import { hasDatabase } from "./supabase/config.ts";
-import type {
-  EventRow, OrderRow, Person, Template, TicketRow, TierRow,
-} from "./types.ts";
+import { filterPeople } from "./filter.ts";
+import { latestTierByPerson } from "./campaign.ts";
+import { summarizeAudience, type AudienceSummary } from "./audience.ts";
+import type { EventRow, Filters, OrderRow, Person, Template, TicketRow, TierRow } from "./types.ts";
 
 export const isDemo = !hasDatabase;
-
-type Fixtures = {
-  generated_at: string;
-  events: EventRow[];
-  tiers: (TierRow & { tier_total: number })[];
-  people: Person[];
-  orders: OrderRow[];
-  tickets: TicketRow[];
-  templates: Template[];
-};
-
+type Fixtures = { events: EventRow[]; tiers: TierRow[]; people: Person[];
+  orders: OrderRow[]; tickets: TicketRow[]; templates: Template[] };
 const demo = fixtures as unknown as Fixtures;
-
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>;
 
-/**
- * Supabase returns at most 1000 rows per request and truncates silently, so
- * every unbounded read pages through with a stable order.
- */
-export async function selectAll<T>(db: Db, table: string, orderBy: string): Promise<T[]> {
-  const PAGE = 1000;
+async function readPages<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>) {
   const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db.from(table).select("*")
-      .order(orderBy).range(from, from + PAGE - 1);
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await query(from, from + 999);
     if (error) throw error;
-    out.push(...(data as T[]));
-    if (data.length < PAGE) return out;
+    const rows = (data ?? []) as T[];
+    out.push(...rows);
+    if (rows.length < 1000) return out;
   }
 }
 
-/** person_id -> the events they bought into, for the per-event audience filters. */
-function eventIdsByPerson(orders: { person_id: string; event_id: string }[]) {
-  const m = new Map<string, string[]>();
-  for (const o of orders) {
-    const list = m.get(o.person_id) ?? [];
-    if (!list.includes(o.event_id)) list.push(o.event_id);
-    m.set(o.person_id, list);
-  }
-  return m;
+export async function selectAll<T>(db: Db, table: string, orderBy: string): Promise<T[]> {
+  return readPages<T>((from,to) => db.from(table).select("*").order(orderBy).range(from,to));
 }
 
-export async function getPeople(): Promise<Person[]> {
+function demoPeople() {
+  const tierOf = latestTierByPerson(demo.orders.filter((o)=>o.status === "aktif"),demo.tickets,demo.tiers);
+  return demo.people.map((p) => ({ ...p,
+    event_ids: [...new Set(demo.orders.filter((o)=>o.person_id === p.id && o.status === "aktif").map((o)=>o.event_id))],
+    latest_tier_name: tierOf.get(p.id) ?? null }));
+}
+
+export async function getPeople(filters: Filters = {}): Promise<Person[]> {
   const db = await createClient();
-  if (!db) {
-    const byPerson = eventIdsByPerson(demo.orders);
-    return demo.people.map((p) => ({ ...p, event_ids: byPerson.get(p.id) ?? [] }));
-  }
+  if (!db) return filterPeople(demoPeople(), filters);
+  return readPages<Person>((from,to) => db.rpc("search_people", { filters }).order("id").range(from,to));
+}
 
-  // people_enriched carries age/age_band/region names; the other two are joined
-  // on person_id. All three are security_invoker views, so RLS still applies.
-  type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  const [people, segments, scores, stats, orders] = await Promise.all([
-    selectAll<Row>(db, "people_enriched", "id"),
-    selectAll<Row>(db, "person_segments", "person_id"),
-    selectAll<Row>(db, "buying_power_banded", "person_id"),
-    // Order facts — spend, order/event counts, first and last purchase. These
-    // live only in person_stats: without this join every one of them is
-    // undefined on a live person, while the demo fixtures supply them.
-    selectAll<Row>(db, "person_stats", "person_id"),
-    selectAll<Row>(db, "orders", "id"),
-  ]);
+export async function getPeoplePage(filters: Filters = {}, page = 0, size = 100): Promise<Person[]> {
+  if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1 || size > 200) throw new Error("Invalid page");
+  const db = await createClient();
+  if (!db) return filterPeople(demoPeople(), filters).slice(page * size,(page + 1) * size);
+  const { data,error } = await db.rpc("search_people",{ filters }).order("id").range(page * size,(page + 1) * size - 1);
+  if (error) throw error;
+  return (data ?? []) as Person[];
+}
 
-  const segById = new Map(segments.map((s) => [s.person_id, s]));
-  const bpById = new Map(scores.map((s) => [s.person_id, s]));
-  const statsById = new Map(stats.map((s) => [s.person_id, s]));
-  const eventsById = eventIdsByPerson(orders as { person_id: string; event_id: string }[]);
-
-  return people.map((p) => {
-    const s = segById.get(p.id) ?? {};
-    const bp = bpById.get(p.id) ?? {};
-    const st = statsById.get(p.id) ?? {};
-    return {
-      ...p,
-      ...st,
-      order_count: st.order_count ?? 0,
-      event_count: st.event_count ?? 0,
-      brand_count: st.brand_count ?? 0,
-      total_price_idr: st.total_price_idr ?? 0,
-      event_ids: eventsById.get(p.id) ?? [],
-      brands: s.brands ?? [],
-      score: bp.score ?? null,
-      band: bp.band ?? null,
-      components: {
-        monetary_pct: bp.monetary_pct ?? null,
-        tier_pct: bp.tier_pct ?? 0,
-        frequency_pct: bp.frequency_pct ?? 0,
-        recency_decay: bp.recency_decay ?? 0,
-        lead_pct: bp.lead_pct ?? 0,
-      },
-      segments: s,
-    } as Person;
-  });
+export async function getAudienceSummary(filters: Filters = {}): Promise<AudienceSummary> {
+  const db = await createClient();
+  if (!db) return summarizeAudience(demoPeople(),filters,demo.events.map((e)=>e.id));
+  const { data,error } = await db.rpc("audience_summary",{ filters });
+  if (error) throw error;
+  return data as AudienceSummary;
 }
 
 export async function getPerson(id: string) {
-  const people = await getPeople();
-  const person = people.find((p) => p.id === id) ?? null;
+  const db = await createClient();
+  let person: Person | null, orders: OrderRow[], events: EventRow[], tiers: TierRow[], tickets: TicketRow[];
+  if (!db) {
+    person = demoPeople().find((p)=>p.id === id) ?? null;
+    orders = demo.orders.filter((o)=>o.person_id === id);
+    events = demo.events; tiers = demo.tiers; tickets = demo.tickets;
+  } else {
+    const found = await db.from("people_directory").select("*").eq("id",id).maybeSingle();
+    if (found.error) throw found.error;
+    person = found.data as Person | null;
+    if (!person) return null;
+    orders = await readPages<OrderRow>((from,to)=>db.from("orders")
+      .select("id,artatix_order_id,person_id,event_id,purchased_at,channel,status").eq("person_id",id).order("id").range(from,to));
+    const eventIds = [...new Set(orders.map((o)=>o.event_id))];
+    events = []; tiers = []; tickets = [];
+    for (let from = 0; from < eventIds.length; from += 200) {
+      const ids = eventIds.slice(from,from + 200);
+      events.push(...await readPages<EventRow>((a,b)=>db.from("events").select("*").in("id",ids).order("id").range(a,b)));
+      tiers.push(...await readPages<TierRow>((a,b)=>db.from("ticket_tiers").select("*").in("event_id",ids).order("id").range(a,b)));
+    }
+    for (let from = 0; from < orders.length; from += 200) {
+      const ids = orders.slice(from,from + 200).map((o)=>o.id);
+      tickets.push(...await readPages<TicketRow>((a,b)=>db.from("tickets").select("*").in("order_id",ids).order("ticket_code").range(a,b)));
+    }
+  }
   if (!person) return null;
-
-  const [events, tiers, orders, tickets] = await Promise.all([
-    getEvents(), getTiers(), getOrders(), getTickets(),
-  ]);
-  const mine = orders.filter((o) => o.person_id === id)
-    .sort((a, b) => Date.parse(b.purchased_at) - Date.parse(a.purchased_at));
-
-  const history = mine.map((o) => {
-    const ts = tickets.filter((t) => t.order_id === o.id);
-    const tier = tiers.find((t) => t.id === ts[0]?.tier_id) ?? null;
-    return {
-      order: o,
-      event: events.find((e) => e.id === o.event_id) ?? null,
-      tier,
-      quantity: ts.length,
-    };
+  const mine = [...orders].sort((a,b)=>Date.parse(b.purchased_at)-Date.parse(a.purchased_at));
+  const history = mine.map((o)=>{
+    const ts = tickets.filter((t)=>t.order_id === o.id);
+    return { order:o,event:events.find((e)=>e.id === o.event_id) ?? null,
+      tier:tiers.find((t)=>t.id === ts[0]?.tier_id) ?? null,quantity:ts.length };
   });
-
-  return { person, history };
+  return { person,history };
 }
 
 export async function getEvents(): Promise<EventRow[]> {
   const db = await createClient();
   if (!db) return demo.events;
-  const { data, error } = await db.from("events").select("*").order("event_date", { ascending: false });
-  if (error) throw error;
-  return data as EventRow[];
+  return readPages<EventRow>((from,to)=>db.from("events").select("*").order("event_date",{ascending:false}).order("id").range(from,to));
 }
-
 export async function getTiers(): Promise<TierRow[]> {
   const db = await createClient();
   if (!db) return demo.tiers;
-  const { data, error } = await db.from("ticket_tiers").select("*").order("rank");
-  if (error) throw error;
-  return data as TierRow[];
+  return readPages<TierRow>((from,to)=>db.from("ticket_tiers").select("*").order("id").range(from,to));
 }
-
 export async function getOrders(): Promise<OrderRow[]> {
   const db = await createClient();
   if (!db) return demo.orders;
-  return selectAll<OrderRow>(db, "orders", "id");
+  return selectAll<OrderRow>(db,"orders","id");
 }
-
 export async function getTickets(): Promise<TicketRow[]> {
   const db = await createClient();
   if (!db) return demo.tickets;
-  return selectAll<TicketRow>(db, "tickets", "ticket_code");
+  return selectAll<TicketRow>(db,"tickets","ticket_code");
 }
-
 export async function getTemplates(): Promise<Template[]> {
   const db = await createClient();
   if (!db) return demo.templates;
-  const { data, error } = await db.from("campaign_templates").select("*");
-  if (error) throw error;
-  return data as Template[];
+  return selectAll<Template>(db,"campaign_templates","id");
 }
-
-/**
- * Buying power is meaningless until every tier of every event with orders has a
- * price (PRD §8.3). The score UI blocks on this.
- */
 export async function getPricingStatus() {
-  const [tiers, orders] = await Promise.all([getTiers(), getOrders()]);
-  const soldEvents = new Set(orders.map((o) => o.event_id));
-  const relevant = tiers.filter((t) => soldEvents.has(t.event_id));
-  const priced = relevant.filter((t) => t.price_idr != null).length;
-  return {
-    tiers_total: relevant.length,
-    tiers_priced: priced,
-    tiers_unpriced: relevant.length - priced,
-    complete: relevant.length > 0 && priced === relevant.length,
-  };
+  const db = await createClient();
+  if (db) {
+    const { data,error } = await db.from("pricing_status").select("*").single();
+    if (error) throw error;
+    return { ...data,complete:data.tiers_total > 0 && data.tiers_unpriced === 0 } as
+      { tiers_total:number;tiers_priced:number;tiers_unpriced:number;complete:boolean };
+  }
+  const sold = new Set(demo.orders.map((o)=>o.event_id));
+  const tiers = demo.tiers.filter((t)=>sold.has(t.event_id));
+  const priced = tiers.filter((t)=>t.price_idr != null).length;
+  return { tiers_total:tiers.length,tiers_priced:priced,tiers_unpriced:tiers.length-priced,
+    complete:tiers.length > 0 && tiers.length === priced };
+}
+export async function getEventTotals() {
+  const db = await createClient();
+  if (db) return selectAll<{event_id:string;buyers:number;tickets:number;revenue:number}>(db,"event_totals","event_id");
+  return demo.events.map((e)=>{
+    const orders = demo.orders.filter((o)=>o.event_id === e.id && o.status === "aktif");
+    const ids = new Set(orders.map((o)=>o.id));
+    const tickets = demo.tickets.filter((t)=>ids.has(t.order_id));
+    return { event_id:e.id,buyers:new Set(orders.map((o)=>o.person_id)).size,tickets:tickets.length,
+      revenue:tickets.reduce((n,t)=>n+(demo.tiers.find((tier)=>tier.id === t.tier_id)?.price_idr ?? 0),0) };
+  });
 }

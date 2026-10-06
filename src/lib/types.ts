@@ -66,6 +66,7 @@ export type Person = {
     lead_pct: number;
   };
   segments: Record<Segment, boolean>;
+  latest_tier_name?: string | null;
 };
 
 export type EventRow = {

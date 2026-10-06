@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPeople, isDemo } from "@/lib/data";
-import { filterPeople } from "@/lib/filter";
+import { parseFilters } from "@/lib/campaign-request";
 import type { Filters } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -22,7 +22,8 @@ function csvCell(v: unknown): string {
 export async function GET(req: Request) {
   const url = new URL(req.url);
   let filter: Filters = {};
-  try { filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as Filters; } catch {}
+  try { filter = parseFilters(JSON.parse(url.searchParams.get("filter") ?? "{}")); }
+  catch { return new Response("Invalid audience filter", { status: 400 }); }
 
   const db = await createClient();
 
@@ -39,14 +40,15 @@ export async function GET(req: Request) {
     }
   }
 
-  const rows = filterPeople(await getPeople(), filter);
+  const rows = await getPeople(filter);
 
   if (db) {
-    await db.from("audit_log").insert({
+    const { error } = await db.from("audit_log").insert({
       action: "export_csv",
       detail: { filter },
       row_count: rows.length,
     });
+    if (error) return new Response("The export could not be audited. Please retry.", { status: 500 });
   }
 
   const csv = [

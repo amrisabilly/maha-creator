@@ -1,9 +1,11 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { filterPeople, reachability } from "@/lib/filter";
+import { filterPeople } from "@/lib/filter";
+import { useAudience } from "@/components/use-audience";
+import type { AudienceSummary } from "@/lib/audience";
 import { estimateCost, needsTypedConfirmation } from "@/lib/cost";
-import { mergeFields } from "@/lib/send";
+import { mergeFields } from "@/lib/message";
 import {
   AGE_BANDS, BANDS, BAND_LABEL, BRAND_LABEL, SEGMENTS, SEGMENT_LABEL,
   type AgeBand, type Band, type EventRow, type Filters, type Person, type Segment, type Template,
@@ -16,10 +18,11 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
 }
 
 export function Composer({
-  people, templates, events, initial, tierOf, scored,
+  people, templates, events, initial, tierOf, scored, summary: initialSummary, remote,
 }: {
   people: Person[]; templates: Template[]; events: EventRow[]; initial: Filters;
   tierOf: Record<string, string>; scored: boolean;
+  summary: AudienceSummary; remote: boolean;
 }) {
   const [testTo, setTestTo] = useState("");
   const [testMsg, setTestMsg] = useState<string | null>(null);
@@ -32,27 +35,37 @@ export function Composer({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestKeys = useRef(new Map<string, string>());
+  const keyFor = (payload: unknown) => {
+    const signature = JSON.stringify(payload);
+    let key = requestKeys.current.get(signature);
+    if (!key) {
+      try { key = sessionStorage.getItem(`mahaCampaignRequest:${signature}`) ?? undefined; } catch {}
+    }
+    if (!key) { key = crypto.randomUUID(); requestKeys.current.set(signature, key); }
+    requestKeys.current.set(signature,key);
+    try { sessionStorage.setItem(`mahaCampaignRequest:${signature}`,key); } catch {}
+    return key;
+  };
+  const clearRequestKeys = () => {
+    for (const signature of requestKeys.current.keys()) {
+      try { sessionStorage.removeItem(`mahaCampaignRequest:${signature}`); } catch {}
+    }
+    requestKeys.current.clear();
+  };
 
-  const brands = useMemo(() => [...new Set(people.flatMap((p) => p.brands))].sort(), [people]);
-  const audience = useMemo(() => filterPeople(people, f), [people, f]);
-
-  /** What each box would leave, counted with its own group ignored. */
-  const facets = useMemo(() => {
-    const without = (k: keyof Filters) => filterPeople(people, { ...f, [k]: undefined });
-    const brand = without("brands"), exBrand = without("excludeBrands");
-    const ev = without("events"), exEv = without("excludeEvents");
-    const band = without("bands"), age = without("ageBands"), seg = without("segments");
-    return {
-      brand: (b: string) => brand.filter((p) => p.brands.includes(b)).length,
-      exBrand: (b: string) => exBrand.filter((p) => !p.brands.includes(b)).length,
-      event: (id: string) => ev.filter((p) => p.event_ids?.includes(id)).length,
-      exEvent: (id: string) => exEv.filter((p) => !p.event_ids?.includes(id)).length,
-      band: (b: Band) => band.filter((p) => p.band === b).length,
-      age: (b: AgeBand) => age.filter((p) => p.age_band === b).length,
-      segment: (sg: Segment) => seg.filter((p) => p.segments[sg]).length,
-    };
-  }, [people, f]);
-  const reach = useMemo(() => reachability(audience), [audience]);
+  const eventIds = useMemo(()=>events.map((e)=>e.id),[events]);
+  const current = useAudience(people,initialSummary,f,remote,eventIds);
+  const brands = current.summary.brands;
+  const audience = current.people;
+  const reach = current.summary;
+  const count = (group: string,value: string)=>current.summary.facets[group]?.[value] ?? 0;
+  const facets = {
+    brand:(value: string)=>count("brands",value),exBrand:(value: string)=>count("excludeBrands",value),
+    event:(value: string)=>count("events",value),exEvent:(value: string)=>count("excludeEvents",value),
+    band:(value: string)=>count("bands",value),age:(value: string)=>count("ageBands",value),
+    segment:(value: string)=>count("segments",value),
+  };
 
   const template = templates.find((t) => t.id === templateId);
   const channelTemplates = templates.filter((t) => t.channel === channel);
@@ -63,40 +76,46 @@ export function Composer({
   const mustType = needsTypedConfirmation(cost.idr);
   const confirmed = !mustType || typed.trim().toUpperCase() === "SEND";
 
-  const sample = filterPeople(people, { ...f, reachable: channel })[0];
+  const sample = filterPeople(audience, { ...f, reachable: channel })[0];
   // Once a real send has gone out, the same audience is still loaded and the
   // button would happily send it all over again. Close the flow instead.
   const sentAlready = Boolean(result && !result.dryRun && !result.test);
   const sampleVars = {
     name: sample?.full_name.split(" ")[0] ?? "there",
     event: eventName,
-    tier: (sample && tierOf[sample.id]) ?? "",
+    tier: sample?.latest_tier_name ?? (sample && tierOf[sample.id]) ?? "",
   };
   const preview = template ? mergeFields(template.body, sampleVars) : "";
 
   async function sendTest() {
     setBusy(true); setTestMsg(null);
+    const payload = { filter: f, templateId, channel, name: name || "Untitled", eventName, testTo };
+    try {
     const res = await fetch("/api/campaigns/send", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filter: f, templateId, channel, name: name || "Untitled", eventName, testTo }),
+      headers: { "Content-Type": "application/json", "Idempotency-Key": keyFor(payload) },
+      body: JSON.stringify(payload),
     });
     const json = await res.json();
-    setBusy(false);
-    setTestMsg(res.ok ? `Test sent to ${testTo}.` : json.error);
+    setTestMsg(res.ok ? `Test queued for ${testTo}. Check Campaigns for its delivery status.` : json.error);
+    } catch { setTestMsg("Connection lost. Retry to check the same test send."); }
+    finally { setBusy(false); }
   }
 
   async function send(dryRun: boolean) {
     setBusy(true); setError(null); setResult(null);
+    const payload = { filter: f, templateId, channel, name: name || "Untitled", dryRun, eventName, confirmation: typed.trim().toUpperCase() };
+    try {
     const res = await fetch("/api/campaigns/send", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filter: f, templateId, channel, name: name || "Untitled", dryRun, eventName }),
+      headers: { "Content-Type": "application/json", "Idempotency-Key": keyFor(payload) },
+      body: JSON.stringify(payload),
     });
     const json = await res.json();
-    setBusy(false);
     if (!res.ok) setError(json.error);
     else setResult(json);
+    } catch { setError("Connection lost. Retry to check the same campaign."); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -165,15 +184,15 @@ export function Composer({
                   <span className="block">{c === "wa" ? "WhatsApp" : "Email"}</span>
                   <span className="block text-xs tnum">
                     {num(n)} reachable
-                    <span className="text-muted"> of {num(audience.length)} matched</span>
+                    <span className="text-muted"> of {num(reach.total)} matched</span>
                   </span>
                 </button>
               );
             })}
           </div>
-          {audience.length > recipients ? (
+          {reach.total > recipients ? (
             <p className="text-xs text-muted mt-2">
-              {num(audience.length - recipients)} people match your filters but have no{" "}
+              {num(reach.total - recipients)} people match your filters but have no{" "}
               {channel === "wa" ? "phone number" : "email address"}, so they cannot be included.
             </p>
           ) : null}
@@ -241,7 +260,7 @@ export function Composer({
                   <input id="test-to" value={testTo} onChange={(e) => setTestTo(e.target.value)}
                          placeholder={channel === "wa" ? "+62812…" : "you@mahacreators.com"} />
                 </div>
-                <button type="button" disabled={busy || sentAlready || !testTo.trim()} onClick={sendTest}
+                <button type="button" disabled={busy || current.loading || Boolean(current.error) || sentAlready || !testTo.trim()} onClick={sendTest}
                         className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
                   Send test
                 </button>
@@ -261,7 +280,7 @@ export function Composer({
               {sentAlready ? (
                 <div className="flex flex-wrap gap-4 text-xs">
                   <span className="text-muted">
-                    This campaign has been sent. Sending again would message everyone twice.
+                    This campaign is queued. Follow its progress in the send history.
                   </span>
                   {result?.campaignId ? (
                     <Link href={`/campaigns/${result.campaignId}`} className="underline">
@@ -269,17 +288,17 @@ export function Composer({
                     </Link>
                   ) : null}
                   <button type="button" className="underline"
-                          onClick={() => { setResult(null); setTyped(""); setTestMsg(null); }}>
+                          onClick={() => { clearRequestKeys(); setResult(null); setTyped(""); setTestMsg(null); }}>
                     Compose another send
                   </button>
                 </div>
               ) : (
                 <div className="flex gap-2">
-                  <button type="button" disabled={busy || !recipients} onClick={() => send(true)}
+                  <button type="button" disabled={busy || current.loading || Boolean(current.error) || !recipients} onClick={() => send(true)}
                           className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
                     Dry run
                   </button>
-                  <button type="button" disabled={busy || !recipients || !confirmed}
+                  <button type="button" disabled={busy || current.loading || Boolean(current.error) || !recipients || !confirmed}
                           onClick={() => send(false)}
                           className="border border-signal text-signal px-3 py-1.5 hover:bg-signal hover:text-paper disabled:opacity-40">
                     Send to {num(recipients)}
@@ -294,7 +313,7 @@ export function Composer({
           {result ? (
             <div className="card p-4 mt-3 text-xs">
               <p className="font-medium mb-1">
-                {result.dryRun ? "Dry run complete — nothing was sent" : "Send complete"}
+                {result.dryRun ? "Dry run complete — nothing was sent" : "Campaign queued"}
               </p>
               <p className="tnum">
                 audience {num(result.audience as number)} · recipients {num(result.recipients as number)}
@@ -320,7 +339,7 @@ export function Composer({
       <aside className="card p-4 sticky top-4">
         <h2 className="text-xs text-muted mb-2">Estimate</h2>
         <dl className="space-y-1">
-          <Line k="Matched" v={num(audience.length)} />
+          <Line k="Matched" v={num(reach.total)} />
           <Line k="Reachable on this channel" v={num(recipients)} />
           <Line k="Rate per message" v={idr(cost.unitIdr)} />
           <Line k="Estimated cost" v={idr(cost.idr)} strong />

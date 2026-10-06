@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getEvents, getOrders, getPricingStatus, getTickets, getTiers, isDemo } from "@/lib/data";
+import { getEvents, getEventTotals, getPricingStatus, getTiers, isDemo } from "@/lib/data";
 import { BRAND_LABEL } from "@/lib/types";
 import { DemoBanner, PageHeader, date, idr, num } from "@/components/ui";
 import { TierPrices } from "@/components/tier-prices";
@@ -8,25 +8,13 @@ import { EventActions } from "@/components/event-actions";
 import { EventSection } from "@/components/event-section";
 
 export default async function EventsPage() {
-  const [events, tiers, orders, tickets, pricing] = await Promise.all([
-    getEvents(), getTiers(), getOrders(), getTickets(), getPricingStatus(),
+  const [events, tiers, totals, pricing] = await Promise.all([
+    getEvents(), getTiers(), getEventTotals(), getPricingStatus(),
   ]);
 
   const brands = [...new Set(events.map((e) => e.brand))].sort();
 
-  const priceById = new Map(tiers.map((t) => [t.id, t.price_idr ?? 0]));
-  const ordersByEvent = new Map<string, typeof orders>();
-  for (const o of orders) {
-    const list = ordersByEvent.get(o.event_id) ?? [];
-    list.push(o);
-    ordersByEvent.set(o.event_id, list);
-  }
-  const ticketsByOrder = new Map<string, typeof tickets>();
-  for (const t of tickets) {
-    const list = ticketsByOrder.get(t.order_id) ?? [];
-    list.push(t);
-    ticketsByOrder.set(t.order_id, list);
-  }
+  const totalsByEvent = new Map(totals.map((t)=>[t.event_id,t]));
 
   return (
     <>
@@ -53,16 +41,8 @@ export default async function EventsPage() {
 
       <div className="space-y-8">
         {events.map((e) => {
-          const evOrders = ordersByEvent.get(e.id) ?? [];
           const evTiers = tiers.filter((t) => t.event_id === e.id);
-          let ticketCount = 0, revenue = 0;
-          for (const o of evOrders) {
-            for (const t of ticketsByOrder.get(o.id) ?? []) {
-              ticketCount++;
-              revenue += priceById.get(t.tier_id ?? "") ?? 0;
-            }
-          }
-          const buyers = new Set(evOrders.map((o) => o.person_id)).size;
+          const { buyers = 0, tickets: ticketCount = 0, revenue = 0 } = totalsByEvent.get(e.id) ?? {};
           const unpriced = evTiers.filter((t) => t.price_idr == null).length;
 
           return (

@@ -10,12 +10,19 @@ import { OptOut } from "@/components/opt-out";
 
 export default async function SettingsPage() {
   const db = await createClient();
-  const [templates, users, audit, batches] = await Promise.all([
+  const [templates, users, audit, batches, role] = await Promise.all([
     getTemplates(),
     db ? db.from("profiles").select("*").order("created_at").then((r) => r.data ?? []) : [],
     db ? db.from("audit_log").select("*").order("created_at", { ascending: false }).limit(25).then((r) => r.data ?? []) : [],
     db ? db.from("import_batches").select("*").order("created_at", { ascending: false }).limit(10).then((r) => r.data ?? []) : [],
+    db ? db.rpc("app_role").then((r) => r.data as string | null) : null,
   ]);
+  // Deleting is admin-only under RLS. On demo data the controls stay visible so
+  // the flow can be reviewed; the actions themselves refuse without a database.
+  const canDelete = !db || role === "admin";
+  const adminOnly = (
+    <p className="text-xs text-muted">Only an admin can do this. Your role is {role ?? "unknown"}.</p>
+  );
 
   const connections = [
     ["Database", isDemo ? "Not connected — running on demo data" : "Connected", !isDemo],
@@ -102,7 +109,7 @@ export default async function SettingsPage() {
               <tr>
                 <Th>File</Th><Th right>Rows</Th><Th right>Imported</Th>
                 <Th right>NIKs decoded</Th><Th right>New</Th><Th right>Matched</Th><Th right>When</Th>
-                <Th right>Undo</Th>
+                {canDelete ? <Th right>Undo</Th> : null}
               </tr>
             </thead>
             <tbody>
@@ -122,12 +129,13 @@ export default async function SettingsPage() {
                   <Td right tnum>{b.new_people}</Td>
                   <Td right tnum>{b.matched_people}</Td>
                   <Td right tnum>{date(b.created_at)}</Td>
-                  <Td right><DeleteImportBatch batchId={b.id} /></Td>
+                  {canDelete ? <Td right><DeleteImportBatch batchId={b.id} /></Td> : null}
                 </tr>
               ))}
             </tbody>
           </Table>
           <p className="text-xs text-muted mt-1">
+            {canDelete ? null : "Only an admin can undo an import. "}
             Deleting a batch removes the orders (and tickets) it created, and any buyer it alone
             brought into the database. Tiers, sessions, and buyers who also appear elsewhere are
             left in place.
@@ -142,7 +150,7 @@ export default async function SettingsPage() {
           Under UU PDP a person can demand deletion. This removes the person and all their
           orders and tickets. Aggregate counts on past import batches are left intact.
         </p>
-        <DeletePerson />
+        {canDelete ? <DeletePerson /> : adminOnly}
       </section>
 
       <section>

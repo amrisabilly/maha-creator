@@ -3,6 +3,8 @@ import { planFromRequest } from "@/lib/import-request";
 import { applyPlan } from "@/lib/apply";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyDbError } from "@/lib/db-error";
+import { AccessError, requireStaff } from "@/lib/staff-access";
+import { isUuid } from "@/lib/campaign-request";
 
 export const runtime = "nodejs";
 // One database round trip per buyer: a large export takes minutes, not seconds.
@@ -20,10 +22,11 @@ export async function POST(req: Request) {
 
     const { data: auth } = await db.auth.getUser();
     if (!auth.user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    await requireStaff(db);
 
     const url = new URL(req.url);
     const eventId = url.searchParams.get("eventId");
-    if (!eventId) return NextResponse.json({ error: "Pick an event first" }, { status: 400 });
+    if (!isUuid(eventId)) return NextResponse.json({ error: "Pick an event first" }, { status: 400 });
 
     const { filename, parsed, plan } = await planFromRequest(req);
     const result = await applyPlan(db, plan, {
@@ -41,6 +44,6 @@ export async function POST(req: Request) {
       demographics_failures: plan.demographics_failures,
     });
   } catch (e) {
-    return NextResponse.json({ error: friendlyDbError(e).message }, { status: 400 });
+    return NextResponse.json({ error: friendlyDbError(e).message }, { status: e instanceof AccessError ? e.status : 400 });
   }
 }
