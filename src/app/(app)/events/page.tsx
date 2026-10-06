@@ -6,6 +6,7 @@ import { TierPrices } from "@/components/tier-prices";
 import { NewEventPanel } from "@/components/new-event-panel";
 import { EventActions } from "@/components/event-actions";
 import { EventSection } from "@/components/event-section";
+import { ArrowUpRightIcon } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function EventsPage() {
@@ -66,15 +67,20 @@ export default async function EventsPage() {
                 </h2>
               }
               meta={
-                <p className="text-xs text-muted tnum whitespace-nowrap pt-0.5">
-                  <Link href={`/people?event=${e.id}`} className="underline hover:text-ink">
-                    {num(buyers)} buyers
+                <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                  <p className="text-xs text-muted tnum whitespace-nowrap">
+                    <Link href={`/people?event=${e.id}`} className="underline hover:text-ink">
+                      {num(buyers)} buyers
+                    </Link>
+                    {" "}· {num(ticketCount)} tickets · {idr(revenue)}
+                  </p>
+                  <Link href={`/events/${e.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-full min-h-9 px-4 text-xs font-medium
+                                   bg-signal text-on-signal hover:bg-signal/85 transition-colors whitespace-nowrap">
+                    View analytics
+                    <ArrowUpRightIcon className="w-3.5 h-3.5" />
                   </Link>
-                  {" "}· {num(ticketCount)} tickets · {idr(revenue)} ·{" "}
-                  <Link href={`/events/${e.id}`} className="text-signal font-medium hover:underline">
-                    Analysis →
-                  </Link>
-                </p>
+                </div>
               }
               actions={<EventActions event={e} brands={brands} canEdit={canEdit} canDelete={role === "admin"} />}
             >

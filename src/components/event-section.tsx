@@ -31,7 +31,7 @@ export function EventSection({ title, meta, actions, children }: {
           </span>
           {title}
         </button>
-        <div className="flex items-start gap-4 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
           {meta}
           {actions}
         </div>
