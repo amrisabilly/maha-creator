@@ -29,7 +29,6 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
     brand: event?.brand ?? "", brand_label: "", name: event?.name ?? "",
     event_date: event?.event_date ?? "", end_date: event?.end_date ?? "",
     city: event?.city ?? "", edition: event?.edition ?? "",
-    sales_start: event?.sales_start ?? "", sales_end: event?.sales_end ?? "",
   });
 
   const others = useMemo(() => events.filter((e) => e.id !== event?.id), [events, event?.id]);
@@ -44,8 +43,7 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
   const label = newBrand ? v.brand_label.trim() : setup.categories.find((c) => c.key === v.brand)?.label;
 
   function submit(form: FormData) {
-    setTouched({ brand: true, name: true, event_date: true, end_date: true, city: true, edition: true,
-      sales_start: true, sales_end: true });
+    setTouched({ brand: true, name: true, event_date: true, end_date: true, city: true, edition: true });
     if (!check.ok) return;
     setServerError(null);
     start(async () => {
@@ -84,33 +82,20 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
                placeholder="COS 2026" aria-invalid={!!shown("name")} />
       </Field>
 
-      <h3 className="sm:col-span-2 text-xs font-medium -mb-2">When the event takes place</h3>
+      <h3 className="sm:col-span-2 text-xs font-medium -mb-2">
+        Show days <span className="text-muted font-normal">— optional. Leave empty and your import sets it
+        from the data: the last day tickets were sold. The ticket sales period is always read from the data.</span>
+      </h3>
 
-      <Field label="First day of the event" htmlFor="ev-date" error={shown("event_date")}
-             hint="The show day itself, not when tickets went on sale.">
+      <Field label="First show day" htmlFor="ev-date" error={shown("event_date")}>
         <input id="ev-date" name="event_date" type="date" value={v.event_date} onChange={set("event_date")}
                onBlur={blur("event_date")} aria-invalid={!!shown("event_date")} />
       </Field>
 
-      <Field label="Last day of the event" htmlFor="ev-end" error={shown("end_date")}
+      <Field label="Last show day" htmlFor="ev-end" error={shown("end_date")}
              hint="Only for events over several days, e.g. Day 1 and Day 2.">
         <input id="ev-end" name="end_date" type="date" value={v.end_date} min={v.event_date || undefined}
                onChange={set("end_date")} onBlur={blur("end_date")} aria-invalid={!!shown("end_date")} />
-      </Field>
-
-      <h3 className="sm:col-span-2 text-xs font-medium -mb-2 mt-1">
-        Ticket sales <span className="text-muted font-normal">— optional</span>
-      </h3>
-
-      <Field label="Sales opened" htmlFor="ev-sales-start" error={shown("sales_start")}>
-        <input id="ev-sales-start" name="sales_start" type="date" value={v.sales_start}
-               max={v.end_date || v.event_date || undefined}
-               onChange={set("sales_start")} onBlur={blur("sales_start")} aria-invalid={!!shown("sales_start")} />
-      </Field>
-
-      <Field label="Sales closed" htmlFor="ev-sales-end" error={shown("sales_end")}>
-        <input id="ev-sales-end" name="sales_end" type="date" value={v.sales_end} min={v.sales_start || undefined}
-               onChange={set("sales_end")} onBlur={blur("sales_end")} aria-invalid={!!shown("sales_end")} />
       </Field>
 
       <h3 className="sm:col-span-2 text-xs font-medium -mb-2 mt-1">Where</h3>
@@ -136,7 +121,7 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
       </Field>
 
       <Field label="Edition" htmlFor="ev-edition" error={shown("edition")}
-             hint={`Optional — defaults to the year${v.event_date ? ` (${v.event_date.slice(0, 4)})` : ""}.`}>
+             hint={`Optional — defaults to the year${v.event_date ? ` (${v.event_date.slice(0, 4)})` : " of the event"}.`}>
         <input id="ev-edition" name="edition" value={v.edition} onChange={set("edition")} onBlur={blur("edition")}
                placeholder={v.event_date.slice(0, 4) || "2026"} />
       </Field>
@@ -147,8 +132,7 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
         <span className="text-muted">
           {" · "}{label || "no category"}
           {" · "}{(check.ok ? check.value.city : v.city.trim()) || "no city"}
-          {" · "}{eventDateRange(v.event_date, v.end_date) || "no date"}
-          {v.sales_start ? ` · tickets on sale ${eventDateRange(v.sales_start, v.sales_end || undefined)}${v.sales_end ? "" : " onwards"}` : ""}
+          {" · "}{eventDateRange(v.event_date, v.end_date) || "date from the data once imported"}
         </span>
       </div>
 

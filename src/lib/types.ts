@@ -71,10 +71,11 @@ export type Person = {
 
 export type EventRow = {
   id: string; brand: string; name: string; edition: string | null;
-  /** First day. Multi-day editions also have `end_date`. */
-  event_date: string; end_date?: string | null; city: string | null;
-  /** When tickets were on sale (optional) — not the event's own days. */
-  sales_start?: string | null; sales_end?: string | null;
+  /**
+   * First day. Null until the first import fills it from the data (the last
+   * day tickets were sold). Multi-day editions may also have `end_date`.
+   */
+  event_date: string | null; end_date?: string | null; city: string | null;
 };
 
 /** A series (Carnaval of Screams, Get Real…): a stable key, an editable label, and its event types. */

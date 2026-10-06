@@ -53,7 +53,11 @@ export function analyzeEvent(input: EventAnalysisInput) {
   const bySession = countBy(tickets, (t) => (t.session_id && sessionName.get(t.session_id)) || null);
 
   // ---- when people bought
-  const eventDay = Date.parse(`${event.event_date}T00:00:00Z`);
+  // An event with no date yet is measured against its last sale, which is
+  // what its first import sets the date to.
+  const lastSale = active.reduce((m, o) => (o.purchased_at > m ? o.purchased_at : m), "");
+  const eventDay = event.event_date ? Date.parse(`${event.event_date}T00:00:00Z`)
+    : lastSale ? Date.parse(`${lastSale.slice(0, 10)}T00:00:00Z`) : 0;
   const lead = LEAD_BUCKETS.map(([label]) => ({ label, tickets: 0 }));
   for (const t of tickets) {
     const o = orderOf.get(t.order_id);
@@ -65,7 +69,8 @@ export function analyzeEvent(input: EventAnalysisInput) {
   const weekly = weeklyTickets(tickets.map((t) => orderOf.get(t.order_id)?.purchased_at).filter((d): d is string => !!d));
 
   // ---- who came
-  const earlier = new Set(events.filter((e) => e.id !== event.id && e.event_date < event.event_date).map((e) => e.id));
+  const earlier = new Set(events.filter((e) => e.id !== event.id && e.event_date && event.event_date
+    && e.event_date < event.event_date).map((e) => e.id));
   const returning = buyers.filter((p) => p.event_ids.some((id) => earlier.has(id))).length;
   const overlap = events
     .filter((e) => e.id !== event.id)
@@ -87,6 +92,9 @@ export function analyzeEvent(input: EventAnalysisInput) {
       revenue,
       unpricedTickets,
       ticketsPerOrder: active.length ? tickets.length / active.length : 0,
+      // The ticket sales period, read from the orders themselves.
+      firstSale: active.reduce((m, o) => (!m || o.purchased_at < m ? o.purchased_at : m), "").slice(0, 10) || null,
+      lastSale: lastSale.slice(0, 10) || null,
     },
     tiers: byTier,
     sessions: bySession,

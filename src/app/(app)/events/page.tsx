@@ -2,7 +2,7 @@ import Link from "next/link";
 import { categoryLabels, getEvents, getEventSetup, getEventTotals, getPricingStatus, getTiers, isDemo } from "@/lib/data";
 import { eventDateRange } from "@/lib/event-input";
 import { brandLabel } from "@/lib/types";
-import { DemoBanner, PageHeader, date, idr, num } from "@/components/ui";
+import { DemoBanner, PageHeader, idr, num } from "@/components/ui";
 import { TierPrices } from "@/components/tier-prices";
 import { NewEventPanel } from "@/components/new-event-panel";
 import { EventActions } from "@/components/event-actions";
@@ -56,7 +56,7 @@ export default async function EventsPage() {
       <div className="space-y-3">
         {events.map((e) => {
           const evTiers = tiers.filter((t) => t.event_id === e.id);
-          const { buyers = 0, tickets: ticketCount = 0, revenue = 0 } = totalsByEvent.get(e.id) ?? {};
+          const { buyers = 0, tickets: ticketCount = 0, revenue = 0, first_sale = null, last_sale = null } = totalsByEvent.get(e.id) ?? {};
           const unpriced = evTiers.filter((t) => t.price_idr == null).length;
 
           return (
@@ -67,7 +67,8 @@ export default async function EventsPage() {
                   {e.name}
                   <span className="text-muted font-normal text-xs">
                     {" "}· {brandLabel(e.brand, labels)}
-                    {e.city ? ` · ${e.city}` : <span className="text-signal"> · no city</span>} · {eventDateRange(e.event_date, e.end_date) || date(e.event_date)}
+                    {e.city ? ` · ${e.city}` : <span className="text-signal"> · no city</span>} · {eventDateRange(e.event_date, e.end_date) || "date set by first import"}
+                    {first_sale ? ` · tickets sold ${eventDateRange(first_sale, last_sale)}` : ""}
                     {evTiers.length ? ` · ${evTiers.length} tiers` : ""}
                   </span>
                   {unpriced ? (

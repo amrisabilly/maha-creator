@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { DataHealth } from "@/lib/data";
-import { num } from "@/components/ui";
+import { date, num } from "@/components/ui";
 
 type Issue = { level: "error" | "warning" | "info"; text: React.ReactNode; fix?: { href: string; label: string } };
 
@@ -19,6 +19,14 @@ export function DataHealthPanel({ health: h }: { health: DataHealth }) {
       text: <><b className="font-medium">{e.event}</b>: {e.tiers} tier{e.tiers === 1 ? " has" : "s have"} no price, so {num(e.tickets)} tickets
         count as Rp 0 in revenue and buying-power scores stay off.</>,
       fix: { href: "/events", label: "Enter prices" } });
+  }
+  for (const e of h.soldAfterEvent ?? []) {
+    issues.push({ level: "error",
+      text: <><b className="font-medium">{e.event}</b>: {num(e.after)} of {num(e.orders)} orders are dated after the
+        event&apos;s last day ({date(e.lastDay)}); sales ran until {date(e.lastSale)}. The event date is probably when
+        sales opened — set it to the show day, and put the sales period under Ticket sales. Until then, &ldquo;how far
+        ahead people bought&rdquo; is wrong for this event.</>,
+      fix: { href: "/events", label: "Edit event" } });
   }
   if (h.unlinkedPeople) {
     issues.push({ level: "error",

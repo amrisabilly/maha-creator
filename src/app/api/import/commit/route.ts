@@ -37,6 +37,9 @@ export async function POST(req: Request) {
       exportStatus: parsed.preamble.status,
       importedBy: auth.user.id,
     });
+    // An event created without a show date takes it from the data: the last day tickets were sold.
+    const filled = await db.rpc("fill_event_date_from_sales", { target: eventId });
+    if (filled.error) throw filled.error;
 
     return NextResponse.json({
       ...result,

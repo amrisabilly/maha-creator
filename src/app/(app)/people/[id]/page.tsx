@@ -146,7 +146,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                   <Td right tnum>{idr(h.tier?.price_idr)}</Td>
                   <Td right tnum>{date(h.order.purchased_at)}</Td>
                   <Td right tnum>
-                    {h.event
+                    {h.event?.event_date
                       ? `${Math.round(
                           (Date.parse(h.event.event_date) - Date.parse(h.order.purchased_at)) / 86400000,
                         )}d`

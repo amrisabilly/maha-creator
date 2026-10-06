@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getEventAnalysis, isDemo } from "@/lib/data";
 import { brandLabel } from "@/lib/types";
+import { eventDateRange } from "@/lib/event-input";
 import { DemoBanner, LineChart, PageHeader, PillButton, Stat, Table, Td, Th, date, idr, idrShort, num } from "@/components/ui";
 
 const pct = (n: number, of: number) => `${Math.round((n / Math.max(of, 1)) * 100)}%`;
@@ -51,7 +52,8 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
       <PageHeader title={event.name} eyebrow={
         <>
           <Link href="/events" className="hover:text-ink">Events</Link> /{" "}
-          {brandLabel(event.brand)}{event.city ? ` · ${event.city}` : ""} · {date(event.event_date)}
+          {brandLabel(event.brand)}{event.city ? ` · ${event.city}` : ""} · {eventDateRange(event.event_date, event.end_date) || "date set by first import"}
+          {totals.firstSale ? ` · tickets sold ${eventDateRange(totals.firstSale, totals.lastSale)}` : ""}
         </>
       }>
         <PillButton href={`/campaigns/new?filter=${campaignFilter}`}>Campaign to buyers →</PillButton>

@@ -160,12 +160,14 @@ export async function getEventAnalysis(id: string): Promise<{ event: EventRow; a
 
 export async function getEventTotals() {
   const db = await createClient();
-  if (db) return selectAll<{event_id:string;buyers:number;tickets:number;revenue:number}>(db,"event_totals","event_id");
+  if (db) return selectAll<{event_id:string;buyers:number;tickets:number;revenue:number;first_sale:string|null;last_sale:string|null}>(db,"event_totals","event_id");
   return demo.events.map((e)=>{
     const orders = demo.orders.filter((o)=>o.event_id === e.id && o.status === "aktif");
     const ids = new Set(orders.map((o)=>o.id));
     const tickets = demo.tickets.filter((t)=>ids.has(t.order_id));
+    const times = orders.map((o)=>o.purchased_at).sort();
     return { event_id:e.id,buyers:new Set(orders.map((o)=>o.person_id)).size,tickets:tickets.length,
+      first_sale:times[0]?.slice(0,10) ?? null,last_sale:times.at(-1)?.slice(0,10) ?? null,
       revenue:tickets.reduce((n,t)=>n+(demo.tiers.find((tier)=>tier.id === t.tier_id)?.price_idr ?? 0),0) };
   });
 }
@@ -178,6 +180,8 @@ export type DataHealth = {
   needsReview: number;
   eventsMissingCity: { eventId: string; event: string }[];
   eventsWithoutSales: { eventId: string; event: string }[];
+  /** Events with orders dated after their last day — usually the sales-open date entered as the event date. */
+  soldAfterEvent: { eventId: string; event: string; lastDay: string; orders: number; after: number; lastSale: string }[];
   noDemographics: number;
 };
 
@@ -195,7 +199,7 @@ export async function getDataHealth(): Promise<DataHealth> {
     return { eventId: e.id, event: e.name, tiers: tiers.length, tickets: demo.tickets.filter((t) => t.tier_id && ids.has(t.tier_id)).length };
   }).filter((x) => x.tickets > 0);
   return { people: demo.people.length, unpricedTiers: unpriced, unlinkedPeople: 0, unlinkedFiles: [], needsReview: 0,
-    eventsMissingCity: [], eventsWithoutSales: [], noDemographics: demo.people.filter((p) => !p.dob).length };
+    eventsMissingCity: [], eventsWithoutSales: [], soldAfterEvent: [], noDemographics: demo.people.filter((p) => !p.dob).length };
 }
 
 /** Categories (series), event types and cities, with how many events use each. */
