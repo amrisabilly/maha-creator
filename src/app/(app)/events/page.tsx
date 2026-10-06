@@ -43,6 +43,24 @@ export default async function EventsPage() {
         </div>
       </div>
 
+      {/* Series with editions: each opens year-over-year analytics for the whole series. */}
+      {setup.categories.some((c) => events.some((e) => e.brand === c.key)) ? (
+        <div className="flex flex-wrap items-center gap-2 mb-6">
+          <span className="text-xs text-muted mr-1">Series analytics</span>
+          {setup.categories.filter((c) => events.some((e) => e.brand === c.key)).map((c) => {
+            const n = events.filter((e) => e.brand === c.key).length;
+            return (
+              <Link key={c.key} href={`/series/${c.key}`}
+                    className="inline-flex items-center gap-2 rounded-full border border-line min-h-9 px-4 text-xs font-medium hover:border-muted">
+                {c.label}
+                <span className="text-muted font-normal">{n} edition{n === 1 ? "" : "s"}</span>
+                <ArrowUpRightIcon className="w-3.5 h-3.5 text-signal" />
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+
       {!pricing.complete ? (
         <p className="card px-4 py-3 mb-6 text-xs">
           <span className="text-signal font-medium">

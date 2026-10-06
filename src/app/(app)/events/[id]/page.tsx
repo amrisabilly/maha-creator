@@ -52,7 +52,7 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
       <PageHeader title={event.name} eyebrow={
         <>
           <Link href="/events" className="hover:text-ink">Events</Link> /{" "}
-          {brandLabel(event.brand)}{event.city ? ` · ${event.city}` : ""} · {eventDateRange(event.event_date, event.end_date) || "date set by first import"}
+          <Link href={`/series/${event.brand}`} className="hover:text-ink underline">{brandLabel(event.brand)}</Link>{event.city ? ` · ${event.city}` : ""} · {eventDateRange(event.event_date, event.end_date) || "date set by first import"}
           {totals.firstSale ? ` · tickets sold ${eventDateRange(totals.firstSale, totals.lastSale)}` : ""}
         </>
       }>

@@ -83,7 +83,9 @@ export function Stat({ label, value, href, hint, trend }: {
           </span>
         ) : null}
       </div>
-      <div className="text-[2.25rem] md:text-[2.5rem] leading-none font-medium tracking-tight tnum mt-4 break-words">{value}</div>
+      {/* Long figures ("Rp 356,1 jt") step down a size so they stay on one line in a narrow tile. */}
+      <div className={`${value.length > 9 ? "text-[1.75rem] md:text-[2rem]" : "text-[2.25rem] md:text-[2.5rem]"}
+                       leading-none font-medium tracking-tight tnum mt-4 whitespace-nowrap`}>{value}</div>
       {hint ? <div className="text-xs text-muted mt-3">{hint}</div> : null}
     </>
   );

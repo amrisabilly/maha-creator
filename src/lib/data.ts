@@ -6,6 +6,7 @@ import { filterPeople } from "./filter.ts";
 import { latestTierByPerson } from "./campaign.ts";
 import { summarizeAudience, type AudienceSummary } from "./audience.ts";
 import { analyzeEvent, type EventAnalysis } from "./event-analysis.ts";
+import { analyzeSeries } from "./series-analysis.ts";
 import { BRAND_LABEL, brandLabel, type EventRow, type EventSetup, type Filters, type OrderRow, type Person, type Template, type TicketRow, type TierRow } from "./types.ts";
 
 export const isDemo = !hasDatabase;
@@ -236,3 +237,22 @@ export async function getEventSetup(): Promise<EventSetup> {
 
 /** Category key → label as set in Settings, for display. */
 export const categoryLabels = (setup: EventSetup) => Object.fromEntries(setup.categories.map((c) => [c.key, c.label]));
+
+/** One series (category) across its editions, or null if no such series exists. */
+export async function getSeriesAnalysis(key: string) {
+  const [events, setup, totals, health] = await Promise.all([getEvents(), getEventSetup(), getEventTotals(), getDataHealth()]);
+  const editions = events.filter((e) => e.brand === key);
+  const category = setup.categories.find((c) => c.key === key);
+  if (!category && !editions.length) return null;
+  const people = editions.length ? await getPeople({ events: editions.map((e) => e.id) }) : [];
+  const typeName = new Map(setup.types.map((t) => [t.id, t.name]));
+  return {
+    key,
+    label: category?.label ?? brandLabel(key),
+    types: (category?.typeIds ?? []).map((id) => typeName.get(id)).filter((n): n is string => !!n),
+    analysis: analyzeSeries({
+      editions, totals, people,
+      unpricedTickets: Object.fromEntries(health.unpricedTiers.map((u) => [u.eventId, u.tickets])),
+    }),
+  };
+}
