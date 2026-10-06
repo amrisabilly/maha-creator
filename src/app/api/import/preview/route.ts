@@ -12,6 +12,9 @@ export async function POST(req: Request) {
       eventName: parsed.eventName,
       headerRow: parsed.headerRow,
       preamble: parsed.preamble,
+      cityColumn: parsed.cityColumn ?? null,
+      // People whose province the city column gave.
+      regionsFromCity: plan.people.filter((p) => p.province_code && p.demographics_source !== "nik").length,
       stats: plan.stats,
       tiers: plan.tiers,
       sessions: plan.sessions,

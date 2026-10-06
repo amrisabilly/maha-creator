@@ -21,6 +21,8 @@ export type ParsedSummary = {
   eventName: string | null;
   headerRow: number;
   preamble: Preamble;
+  /** Yesplis: the city question's column, when the export has one. */
+  cityColumn?: string | null;
 };
 
 /** Reads an Artatix or a Yesplis export, telling them apart by their columns. */
@@ -43,7 +45,7 @@ export async function planFromRequest(req: Request): Promise<{
       filename: file.name,
       plan: planYesplis(yp),
       parsed: {
-        format: "yesplis", eventName: yp.eventName, headerRow: yp.headerRow,
+        format: "yesplis", eventName: yp.eventName, headerRow: yp.headerRow, cityColumn: yp.cityColumn ?? null,
         // An attendee list holds active tickets from every channel; it names no session.
         preamble: { sessionName: null, exportedAtRaw: yp.exportedAtRaw, channel: "all", status: "aktif", period: null },
       },

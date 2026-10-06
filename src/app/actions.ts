@@ -48,6 +48,37 @@ export async function setTierPrice(tierId: string, priceIdr: number | null): Pro
   return { ok: true };
 }
 
+/**
+ * A tier's position in its event: 1 is the cheapest paid tier. Null leaves it
+ * unranked (free tiers), so it doesn't count toward Top tier or Upgrader.
+ */
+export async function setTierRank(tierId: string, rank: number | null): Promise<ActionResult> {
+  if (rank !== null && (!Number.isInteger(rank) || rank < 1 || rank > 99)) {
+    return { ok: false, error: "Rank must be a whole number from 1 to 99, or empty." };
+  }
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+  const { data, error } = await db.from("ticket_tiers").update({ rank }).eq("id", tierId).select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: "Only operators and admins can change ranks." };
+  await db.rpc("refresh_buying_power");
+  revalidatePath("/events");
+  revalidatePath("/people");
+  return { ok: true };
+}
+
+/** Ranks an event's paid tiers by price per person, replacing its current ranks. */
+export async function suggestTierRanks(eventId: string): Promise<ActionResult> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+  const { error } = await db.rpc("suggest_tier_ranks", { p_event: eventId });
+  if (error) return { ok: false, error: friendlyDbError(error).message };
+  await db.rpc("refresh_buying_power");
+  revalidatePath("/events");
+  revalidatePath("/people");
+  return { ok: true };
+}
+
 export type EventFieldErrors = EventErrors;
 export type EventSaveResult =
   | { ok: true; event: EventRow }

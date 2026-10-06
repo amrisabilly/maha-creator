@@ -98,6 +98,10 @@ export default async function Dashboard() {
               {bandCounts.map(([band, n]) => (
                 <BarRow key={band} label={BAND_LABEL[band]} value={n} max={bandMax} href={`/people?band=${band}`} />
               ))}
+              <p className="text-xs text-muted mt-2 leading-relaxed">
+                Bands are relative: core is the top 10% of scored buyers, strong the next 20%, then 30%, 25% and the bottom 15%.
+                People who only held a ticket someone else bought aren&apos;t scored.
+              </p>
             </div>
           )}
         </section>
@@ -149,9 +153,18 @@ export default async function Dashboard() {
         </section>
 
         <section className="card p-5 xl:col-span-5">
-          <h2 className="text-sm font-medium mb-3">Top regions</h2>
+          <h2 className="text-sm font-medium mb-1">Top regions</h2>
+          {(() => {
+            const unknown = summary.noRegion ?? summary.regions.find(([name]) => name === "Unknown")?.[1] ?? 0;
+            return (
+              <p className="text-xs text-muted mb-3">
+                Known for {num(total - unknown)} of {num(total)} people ({Math.round(((total - unknown) / Math.max(total, 1)) * 100)}%).
+                Regions come from the NIK (Artatix) or the city asked at checkout.
+              </p>
+            );
+          })()}
           <ol className="flex flex-col gap-0.5">
-            {summary.regions.map(([name, n], i) => (
+            {summary.regions.filter(([name]) => name !== "Unknown").map(([name, n], i) => (
               <li key={name} className="flex items-center gap-3 px-1 min-h-9">
                 <span className="w-6 text-xs text-muted tnum">{String(i + 1).padStart(2, "0")}</span>
                 <span className="flex-1 truncate">{name}</span>

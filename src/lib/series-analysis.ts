@@ -81,6 +81,7 @@ export function analyzeSeries({ editions, totals, people, unpricedTickets }: Ser
     audience: {
       ages: AGE_BANDS.map((b) => ({ label: b, people: ages.get(b) ?? 0 })),
       noAge: people.filter((p) => !p.age_band).length,
+      noRegion: people.filter((p) => !p.province_code && !p.province_name).length,
       genders,
       provinces: [...provinces].filter(([k]) => k !== "Unknown").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8),
       reachableWa: people.filter((p) => !!p.phone_e164).length,

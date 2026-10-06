@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeEvent, weeklyTickets, type EventAnalysisInput } from "./event-analysis.ts";
+import { analyzeEvent, scansByHour, weeklyTickets, type EventAnalysisInput } from "./event-analysis.ts";
 import type { EventRow, OrderRow, Person, TicketRow, TierRow } from "./types.ts";
 
 const ev = (id: string, event_date: string): EventRow =>
@@ -83,7 +83,8 @@ test("summarises demographics and reachability of the buyers", () => {
   assert.equal(a.audience.reachableEmail, 1);
   assert.equal(a.audience.noAge, 1);
   assert.equal(a.audience.ages.find((b) => b.label === "20-23")?.people, 1);
-  assert.deepEqual(a.audience.provinces, [{ label: "DIY", count: 1 }, { label: "Unknown", count: 1 }]);
+  assert.deepEqual(a.audience.provinces, [{ label: "DIY", count: 1 }]);
+  assert.equal(a.audience.noRegion, 1, "people without a region are counted, not listed as a region");
 });
 
 test("an event with no sales analyses to zeros, not errors", () => {
@@ -108,4 +109,39 @@ test("buyers count who ordered; the audience also counts companions holding a ti
   const a = analyzeEvent(input({ buyers: [...input().buyers, companion] }));
   assert.equal(a.totals.buyers, 2);
   assert.equal(a.totals.audience, 3);
+});
+
+test("tier performance: share of revenue, sale window, and free tiers", () => {
+  const a = analyzeEvent(input({ tiers: [tier("gold", 300_000), tier("silver", 0)] }));
+  const gold = a.tiers.find((t) => t.id === "gold")!;
+  assert.equal(gold.revenueShare, 1);
+  assert.deepEqual([gold.firstSale, gold.lastSale, gold.daysOnSale], ["2025-08-01", "2025-08-01", 1]);
+  assert.equal(a.tiers.find((t) => t.id === "silver")!.free, true);
+  assert.equal(a.totals.freeTickets, 1);
+});
+
+test("an event without gate scans has no attendance section", () => {
+  assert.equal(analyzeEvent(input()).attendance, null);
+});
+
+test("gate scans: rate, holders scanned in, and rates by tier and channel", () => {
+  const scanned = (t: ReturnType<typeof ticket>, holder: string, at: string | null) => ({ ...t, holder_person_id: holder, checked_in_at: at });
+  const a = analyzeEvent(input({
+    tickets: [
+      scanned(ticket("t1", "o1", "gold"), "p1", "2025-11-01T12:10:00Z"),
+      scanned(ticket("t2", "o1", "gold"), "p4", null),
+      scanned(ticket("t3", "o2", "silver"), "p2", "2025-11-01T13:40:00Z"),
+    ],
+  }));
+  assert.ok(a.attendance);
+  assert.equal(a.attendance.scanned, 2);
+  assert.deepEqual(a.attendance.byHour, [{ label: "19:00", tickets: 1 }, { label: "20:00", tickets: 1 }]);
+  assert.deepEqual(a.attendance.byTier.map((t) => [t.label, t.scanned, t.tickets]), [["GOLD", 1, 2], ["SILVER", 1, 1]]);
+  assert.deepEqual(a.attendance.byChannel.map((c) => [c.label, c.scanned, c.tickets]), [["online", 1, 2], ["offline", 1, 1]]);
+  assert.deepEqual([a.audience.attended, a.audience.notScanned], [2, 1]);
+});
+
+test("scans over several days name the day", () => {
+  assert.deepEqual(scansByHour(["2025-10-31T13:00:00Z", "2025-11-01T13:30:00Z"]).map((h) => h.label),
+    ["Fri 31 20:00", "Sat 1 20:00"]);
 });

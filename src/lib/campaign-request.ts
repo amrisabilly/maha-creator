@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { AGE_BANDS, BANDS, SEGMENTS, type Filters } from "./types.ts";
+import { AGE_BANDS, ATTENDANCE, BANDS, SEGMENTS, type Filters } from "./types.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isUuid(value: unknown): value is string { return typeof value === "string" && UUID.test(value); }
@@ -16,6 +16,12 @@ export function parseFilters(value: unknown): Filters {
     } else if (key === "eventMatch") {
       if (val !== "any" && val !== "all") throw new Error("Invalid event matching mode");
       out.eventMatch = val;
+    } else if (key === "attendance") {
+      if (!(ATTENDANCE as readonly unknown[]).includes(val)) throw new Error("Invalid attendance filter");
+      out.attendance = val;
+    } else if (key === "campaigns") {
+      if (!Array.isArray(val) || val.length > 50 || !val.every(isUuid)) throw new Error("Invalid campaigns filter");
+      out.campaigns = [...new Set(val)].sort();
     } else if (key === "reachable") {
       if (val !== null && val !== "wa" && val !== "email") throw new Error("Invalid reachability filter");
       out.reachable = val;

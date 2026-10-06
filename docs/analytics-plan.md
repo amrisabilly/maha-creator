@@ -10,7 +10,33 @@ This plan covers what's still wrong or missing. Phases are in priority order.
 Rules from `agent-coordination.md` still apply: new schema changes go in new
 timestamped migrations, and every applied migration is recorded in its log.
 
-## What the live data shows
+## Status — 2026-10-07: all phases built
+
+Migrations `20261007000000_analytics_scoring_attendance.sql` and
+`20261007010000_fill_missing_provinces.sql` are **applied to production**.
+Owner decisions were taken as follows; any of them can be changed.
+
+| Step | Done | Live result |
+|---|---|---|
+| 1.1 | Rank is editable next to price, and **Suggest ranks** ranks paid tiers by price per person ("Berdua"/"Couple" = 2 people, "Berempat"/"Circle" = 4). Free tiers stay unranked. Suggested ranks were applied to all events. | 39 tiers ranked. Top tier: 2,820 people. Upgrader: 332. |
+| 1.2 | Bands are now **relative** (core = top 10%, strong 20%, moderate 30%, light 25%, dormant 15%). Tier position uses rank ÷ the event's highest rank. | 774 / 1,546 / 2,319 / 1,933 / 1,160. |
+| 1.3 | New "Companion" segment. Companions are labelled instead of showing a blank score, and their person page lists the tickets they hold. | 1,768 companions. |
+| 1.4 | "LOK 2025" renamed **LOK 2026** (edition 2026). | — |
+| 2.1 | **Gate scan** filter (Scanned in / Not scanned / No scan data) in People and the composer, scoped to the selected events. | LOK: 1,694 scanned in, 6,316 not scanned, 194 buyers who held no ticket themselves. |
+| 2.2 | Event page **Gate scans** section: scan rate, arrivals by hour, scan rate by tier and by channel. A warning shows when under 60% of tickets were scanned. | LOK: 2,419 of 10,803 tickets (22%). |
+| 2.3 | Person page shows Scanned in / Not scanned per order. | — |
+| 2.4 | **Still open (owner):** were all LOK entrants scanned? The UI says "not scanned", not "no-show", until this is known. | — |
+| 3.1 | Exclusion filters already existed. The series page now has **Cross-promotion** cards with counts and links. | LOK people who never went to COS: 8,204. COS people who never went to LOK: 1,296. |
+| 3.2 | Series page **Sales pace** chart, plus a table at 90/60/30/14/7/0 days before the show. | — |
+| 3.3 | Event page **Tier performance**: rank, share of revenue, on-sale window, free tickets. | — |
+| 3.4 | Already present ("When people bought"). | — |
+| 4.1 | **Still open (owner):** add a required "Kota" question to the Yesplis checkout. | — |
+| 4.2 | The Yesplis importer reads a city column (Kota / Domisili / City…) and maps it to a province. A re-import fills empty provinces for people already in the CRM; NIK and manual regions are never overwritten. Unrecognised cities are reported. | — |
+| 4.3 | Region charts on the dashboard, event and series pages say how many people they cover. | 1,125 of 9,500 known. |
+| 5.1 | Campaign list and detail show who **bought within 14 days** of being reached, and their revenue. | No campaigns yet. |
+| 5.2 | "Received campaign" filter in People and the composer, and `/people?campaign=<id>`. | — |
+
+## What the live data showed (before this work)
 
 | Finding | Effect |
 |---|---|

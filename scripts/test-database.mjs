@@ -325,3 +325,120 @@ test("all-event filtering and facet counts match demo semantics for arbitrary ev
     }
   }
 }));
+
+// Analytics plan: tier ranks, attendance, companions, campaign results.
+async function analyticsFixture() {
+  const id = async (sql, params = []) => (await one(`${sql} returning id`, params)).id;
+  const scanned = await id("insert into events (brand,name,event_date) values ('test','Scanned show','2026-05-13')");
+  const unscanned = await id("insert into events (brand,name,event_date) values ('test','Unscanned show','2026-06-01')");
+  const tier = (event, label, price) => id("insert into ticket_tiers (event_id,raw_label,display_name,price_idr) values ($1,$2,$2,$3)", [event, label, price]);
+  const tiers = { ketengan: await tier(scanned, "Ketengan", 100000), berdua: await tier(scanned, "Berdua", 180000),
+    vip: await tier(scanned, "VIP", 200000), invitation: await tier(scanned, "Invitation", 0), later: await tier(unscanned, "Reguler", 150000) };
+  const person = (phone, name) => id("insert into people (phone_e164,full_name) values ($1,$2)", [phone, name]);
+  const p = { came: await person("+628130000001", "Scanned buyer"), missed: await person("+628130000002", "No-show buyer"),
+    friend: await person("+628130000003", "Companion"), elsewhere: await person("+628130000004", "Unscanned buyer") };
+  const order = (code, buyer, event, at) => id("insert into orders (artatix_order_id,person_id,event_id,purchased_at) values ($1,$2,$3,$4)", [code, buyer, event, at]);
+  const ticket = (code, o, t, holder, checked) => db.query(
+    "insert into tickets (ticket_code,order_id,tier_id,holder_person_id,checked_in_at) values ($1,$2,$3,$4,$5)", [code, o, t, holder, checked]);
+  const o1 = await order("an-1", p.came, scanned, "2026-03-01T00:00:00Z");
+  await ticket("an-t1", o1, tiers.vip, p.came, "2026-05-13T12:00:00Z");
+  await ticket("an-t2", o1, tiers.vip, p.friend, "2026-05-13T12:05:00Z");
+  const o2 = await order("an-2", p.missed, scanned, "2026-02-01T00:00:00Z");
+  await ticket("an-t3", o2, tiers.berdua, p.missed, null);
+  const o3 = await order("an-3", p.elsewhere, unscanned, "2026-04-01T00:00:00Z");
+  await ticket("an-t4", o3, tiers.later, p.elsewhere, null);
+  return { scanned, unscanned, tiers, p };
+}
+
+test("suggested tier ranks follow price per person and leave free tiers unranked", () => isolated(async () => {
+  const f = await analyticsFixture();
+  await db.exec("savepoint viewer_try");
+  await asUser(viewer);
+  await assert.rejects(db.query("select suggest_tier_ranks($1)", [f.scanned]), /Operator access required/);
+  await db.exec("rollback to savepoint viewer_try");
+  await asUser(operator);
+  assert.equal((await one("select suggest_tier_ranks($1) as n", [f.scanned])).n, 3);
+  const ranks = Object.fromEntries((await db.query("select display_name, rank from ticket_tiers where event_id=$1", [f.scanned])).rows
+    .map((r) => [r.display_name, r.rank]));
+  // Berdua is 180k for two people, 90k each — cheaper per person than Ketengan.
+  assert.deepEqual(ranks, { Berdua: 1, Ketengan: 2, VIP: 3, Invitation: null });
+  assert.equal((await one("select tier_pax('Presale 1 · Circle (4Pcs)') as n")).n, 4);
+}));
+
+test("attendance, companions and the attendance filter", () => isolated(async () => {
+  const f = await analyticsFixture();
+  await db.exec("refresh materialized view private.buying_power");
+  await asUser(viewer);
+  const row = async (id) => one("select attended_event_ids, no_show_event_ids, segments from people_directory where id=$1", [id]);
+  assert.deepEqual((await row(f.p.came)).attended_event_ids, [f.scanned]);
+  assert.deepEqual((await row(f.p.missed)).no_show_event_ids, [f.scanned]);
+  assert.deepEqual((await row(f.p.elsewhere)).no_show_event_ids, [], "an event without scanning is never a no-show");
+  assert.equal((await row(f.p.friend)).segments.companion, true);
+  assert.equal((await row(f.p.came)).segments.companion, false);
+
+  const ids = async (filters) => (await db.query("select id from search_people($1) order by id", [JSON.stringify(filters)])).rows.map((r) => r.id).sort();
+  assert.deepEqual(await ids({ attendance: "attended" }), [f.p.came, f.p.friend].sort());
+  assert.deepEqual(await ids({ attendance: "no_show" }), [f.p.missed]);
+  assert.ok((await ids({ attendance: "unknown" })).includes(f.p.elsewhere));
+  assert.deepEqual(await ids({ attendance: "unknown", events: [f.scanned] }), []);
+  const summary = (await one("select audience_summary($1) as s", [JSON.stringify({ events: [f.scanned] })])).s;
+  assert.deepEqual(summary.facets.attendance, { attended: 2, no_show: 1, unknown: 0 });
+
+  // The demo filter and the SQL agree, with and without an event scope.
+  const people = (await db.query("select * from people_directory order by id")).rows;
+  const events = [f.scanned, f.unscanned];
+  for (const filters of [{ attendance: "attended" }, { attendance: "no_show" }, { attendance: "unknown" },
+    { attendance: "unknown", events: [f.unscanned] }, { attendance: "attended", events: [f.unscanned] }]) {
+    assert.deepEqual(await ids(filters), filterPeople(people, filters).map((p) => p.id).sort(), JSON.stringify(filters));
+    const sql = (await one("select audience_summary($1) as s", [JSON.stringify(filters)])).s;
+    assert.deepEqual(sql.facets.attendance, summarizeAudience(people, filters, events).facets.attendance, JSON.stringify(filters));
+  }
+}));
+
+test("buying-power bands are relative to everyone scored", () => isolated(async () => {
+  await analyticsFixture();
+  await db.exec("refresh materialized view private.buying_power");
+  await asUser(viewer);
+  const rows = (await db.query("select score, band from buying_power_banded where score is not null order by score desc")).rows;
+  assert.ok(rows.length >= 3);
+  assert.equal(rows[0].band, "core");
+  assert.equal(rows.at(-1).band, "dormant");
+}));
+
+test("campaign results count buyers within the window after their send, and the campaign filter", () => isolated(async () => {
+  const f = await analyticsFixture();
+  const campaign = (await one("insert into campaigns (name,channel,dry_run,status,sent_at) values ('win-back','email',false,'sent','2026-04-01') returning id")).id;
+  await db.query("insert into campaign_recipients (campaign_id,person_id,channel,status,sent_at) values ($1,$2,'email','sent','2026-04-01'),($1,$3,'email','failed',null)",
+    [campaign, f.p.missed, f.p.came]);
+  const order = (await one("insert into orders (artatix_order_id,person_id,event_id,purchased_at) values ('an-after',$1,$2,'2026-04-05') returning id", [f.p.missed, f.scanned])).id;
+  await db.query("insert into tickets (ticket_code,order_id,tier_id,holder_person_id) values ('an-after-t',$1,$2,$3)", [order, f.tiers.vip, f.p.missed]);
+  await db.query("insert into orders (artatix_order_id,person_id,event_id,purchased_at) values ('an-late',$1,$2,'2026-06-01')", [f.p.missed, f.unscanned]);
+  await asUser(viewer);
+  const r = await one("select * from campaign_results(14) where campaign_id=$1", [campaign]);
+  assert.deepEqual([r.reached, r.converted, r.orders, r.tickets, Number(r.revenue)], [1, 1, 1, 1, 200000]);
+  const ids = (await db.query("select id from search_people($1)", [JSON.stringify({ campaigns: [campaign] })])).rows.map((x) => x.id);
+  assert.deepEqual(ids, [f.p.missed], "a failed send isn't a received campaign");
+  const daily = (await db.query("select day::text, tickets from event_daily_sales where event_id=$1 order by day", [f.scanned])).rows;
+  assert.deepEqual(daily, [{ day: "2026-02-01", tickets: 1 }, { day: "2026-03-01", tickets: 2 }, { day: "2026-04-05", tickets: 1 }]);
+}));
+
+test("a city from a later export fills empty provinces, never NIK or manual ones", () => isolated(async () => {
+  const add = async (phone, email, source, province) => (await one(
+    "insert into people (phone_e164,email,full_name,demographics_source,province_code) values ($1,$2,'Synthetic',$3,$4) returning id",
+    [phone, email, source, province])).id;
+  const platform = await add("+628140000001", null, "platform", null);
+  const byEmail = await add(null, "noPhone@example.test", "undecodable", null);
+  const nik = await add("+628140000003", null, "nik", null);
+  const known = await add("+628140000004", null, "platform", "31");
+  await asUser(operator);
+  const n = (await one("select fill_missing_provinces($1) as n", [JSON.stringify([
+    { phone_e164: "+628140000001", email: null, province_code: "33" },
+    { phone_e164: null, email: "nophone@example.test", province_code: "34" },
+    { phone_e164: "+628140000003", email: null, province_code: "35" },
+    { phone_e164: "+628140000004", email: null, province_code: "35" },
+    { phone_e164: "+628140000001", email: null, province_code: "not-a-code" },
+  ])])).n;
+  assert.equal(n, 2);
+  const code = async (id) => (await one("select province_code from people where id=$1", [id])).province_code;
+  assert.deepEqual([await code(platform), await code(byEmail), await code(nik), await code(known)], ["33", "34", null, "31"]);
+}));

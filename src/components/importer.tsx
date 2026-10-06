@@ -12,6 +12,8 @@ type Preview = {
   format: "artatix" | "yesplis";
   eventName: string | null;
   headerRow: number;
+  cityColumn?: string | null;
+  regionsFromCity?: number;
   preamble: { sessionName: string | null; exportedAtRaw: string | null; channel: string | null; status: string | null };
   stats: { rows_total: number; rows_imported: number; rows_failed: number; nik_decoded: number; people_in_file: number };
   tiers: { raw_label: string; display_name: string; price_idr?: number | null }[];
@@ -139,6 +141,13 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
               <Row k="Transactions">{preview.preamble.channel ?? "—"}</Row>
               <Row k="Status filter">{preview.preamble.status ?? "—"}</Row>
               <Row k="Header row"><span className="tnum">{preview.headerRow}</span></Row>
+              {preview.format === "yesplis" ? (
+                <Row k="City question">
+                  {preview.cityColumn
+                    ? <>&ldquo;{preview.cityColumn}&rdquo; · <span className="tnum">{num(preview.regionsFromCity ?? 0)}</span> people get a region</>
+                    : <span className="text-muted">Not in this export — regions stay empty. Add a required &ldquo;Kota&rdquo; question at checkout.</span>}
+                </Row>
+              ) : null}
             </dl>
           </section>
 

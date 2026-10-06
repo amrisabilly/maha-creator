@@ -115,7 +115,10 @@ export default async function EventsPage() {
               }
               actions={<EventActions event={e} events={events} setup={setup} canEdit={canEdit} canDelete={role === "admin"} />}
             >
-              {evTiers.length ? <TierPrices tiers={evTiers} /> : (
+              {evTiers.length ? (
+                // Keyed on ranks and prices so "Suggest ranks" shows its result once the page revalidates.
+                <TierPrices key={evTiers.map((t) => `${t.rank}:${t.price_idr}`).join()} tiers={evTiers} canEdit={canEdit} />
+              ) : (
                 <p className="text-muted text-xs">No tiers imported yet.</p>
               )}
             </EventSection>

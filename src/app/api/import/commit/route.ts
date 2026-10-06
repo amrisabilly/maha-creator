@@ -40,6 +40,13 @@ export async function POST(req: Request) {
     // An event created without a show date takes it from the data: the last day tickets were sold.
     const filled = await db.rpc("fill_event_date_from_sales", { target: eventId });
     if (filled.error) throw filled.error;
+    // A city asked at checkout fills the region of people imported before it was asked.
+    const withRegion = plan.people.filter((p) => p.province_code && p.demographics_source !== "nik")
+      .map((p) => ({ phone_e164: p.phone_e164, email: p.email, province_code: p.province_code }));
+    if (withRegion.length) {
+      const regions = await db.rpc("fill_missing_provinces", { rows: withRegion });
+      if (regions.error) throw regions.error;
+    }
     // Demographics that may be a companion's are dropped rather than queued for review.
     const cleared = await db.rpc("clear_ambiguous_people");
     if (cleared.error) throw cleared.error;

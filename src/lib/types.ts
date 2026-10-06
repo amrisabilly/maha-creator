@@ -10,7 +10,7 @@ export const BAND_LABEL: Record<Band, string> = {
 
 export const SEGMENTS = [
   "first_timer", "returner", "loyalist", "multi_brand", "early_bird", "last_minute",
-  "top_tier", "upgrader", "lapsed", "reachable_wa", "reachable_email",
+  "top_tier", "upgrader", "lapsed", "reachable_wa", "reachable_email", "companion",
 ] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
@@ -19,6 +19,35 @@ export const SEGMENT_LABEL: Record<Segment, string> = {
   multi_brand: "Multi-brand", early_bird: "Early bird", last_minute: "Last minute",
   top_tier: "Top tier", upgrader: "Upgrader", lapsed: "Lapsed",
   reachable_wa: "Reachable on WhatsApp", reachable_email: "Reachable by email",
+  companion: "Companion",
+};
+
+/** What each segment means, shown as a tooltip wherever segments are listed. */
+export const SEGMENT_HINT: Record<Segment, string> = {
+  first_timer: "Placed exactly one order",
+  returner: "Bought into two or more events",
+  loyalist: "Bought into three or more events",
+  multi_brand: "Bought into two or more series",
+  early_bird: "Usually buys 21+ days before the show",
+  last_minute: "Usually buys 3 days or less before the show",
+  top_tier: "Latest ticket is in the top quarter of that event's tier ranks",
+  upgrader: "Latest ticket ranks higher than their first one",
+  lapsed: "No order in the last year",
+  reachable_wa: "Has a phone number",
+  reachable_email: "Has an email address",
+  companion: "Holds a ticket someone else bought; never ordered themselves",
+};
+
+/** Attendance at scanned events. "Unknown" means none of their events scanned tickets at the gate. */
+export const ATTENDANCE = ["attended", "no_show", "unknown"] as const;
+export type Attendance = (typeof ATTENDANCE)[number];
+export const ATTENDANCE_LABEL: Record<Attendance, string> = {
+  attended: "Scanned in", no_show: "Not scanned", unknown: "No scan data",
+};
+
+/** Buying-power bands are relative: the share of scored buyers in each. */
+export const BAND_SHARE: Record<Band, string> = {
+  core: "top 10%", strong: "next 20%", moderate: "middle 30%", light: "next 25%", dormant: "bottom 15%",
 };
 
 export const BRAND_LABEL: Record<string, string> = {
@@ -67,6 +96,10 @@ export type Person = {
   };
   segments: Record<Segment, boolean>;
   latest_tier_name?: string | null;
+  /** Events where one of their tickets was scanned at the gate. */
+  attended_event_ids?: string[];
+  /** Scanned events where they held a ticket but none of theirs was scanned. */
+  no_show_event_ids?: string[];
 };
 
 export type EventRow = {
@@ -98,6 +131,7 @@ export type OrderRow = {
 export type TicketRow = {
   ticket_code: string; order_id: string; tier_id: string | null;
   session_id: string | null; merch_size: string | null;
+  holder_person_id?: string | null; checked_in_at?: string | null;
 };
 
 export type Template = {
@@ -129,6 +163,10 @@ export type Filters = {
   types?: string[];
   /** Attended no series of these event types — "festival-goers who never came to nightlife". */
   excludeTypes?: string[];
+  /** Scanned at the gate, within the selected events (or any event when none are selected). */
+  attendance?: Attendance;
+  /** Received (sent, delivered or read) any of these campaigns. */
+  campaigns?: string[];
 };
 
 /**

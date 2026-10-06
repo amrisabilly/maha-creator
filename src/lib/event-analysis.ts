@@ -43,10 +43,20 @@ export function analyzeEvent(input: EventAnalysisInput) {
   const byTier = tiers.map((tier) => {
     const mine = tickets.filter((t) => t.tier_id === tier.id);
     const people = new Set(mine.map((t) => orderOf.get(t.order_id)?.person_id));
+    const sold = mine.map((t) => orderOf.get(t.order_id)?.purchased_at).filter((d): d is string => !!d).sort();
+    const tierRevenue = tier.price_idr == null ? null : tier.price_idr * mine.length;
     return {
-      id: tier.id, name: tier.display_name, rawLabel: tier.raw_label, price: tier.price_idr,
+      id: tier.id, name: tier.display_name, rawLabel: tier.raw_label, price: tier.price_idr, rank: tier.rank,
       tickets: mine.length, buyers: people.size,
-      revenue: tier.price_idr == null ? null : tier.price_idr * mine.length,
+      revenue: tierRevenue,
+      /** Share of the event's priced revenue. */
+      revenueShare: tierRevenue == null || !revenue ? null : tierRevenue / revenue,
+      free: tier.price_idr === 0,
+      // How long it was on sale, read from its first and last sale.
+      firstSale: sold[0]?.slice(0, 10) ?? null,
+      lastSale: sold.at(-1)?.slice(0, 10) ?? null,
+      daysOnSale: sold.length ? Math.floor((Date.parse(sold.at(-1)!) - Date.parse(sold[0])) / DAY) + 1 : 0,
+      scanned: mine.filter((t) => t.checked_in_at).length,
     };
   }).filter((t) => t.tickets > 0).sort((a, b) => b.tickets - a.tickets || a.name.localeCompare(b.name));
 
@@ -79,6 +89,24 @@ export function analyzeEvent(input: EventAnalysisInput) {
     .filter((e) => e.buyers > 0)
     .sort((a, b) => b.buyers - a.buyers);
 
+  // ---- who was scanned at the gate (only when this event scanned tickets)
+  const scannedTickets = tickets.filter((t) => t.checked_in_at);
+  const holders = new Set(tickets.map((t) => t.holder_person_id).filter((id): id is string => !!id));
+  const holdersScanned = new Set(scannedTickets.map((t) => t.holder_person_id).filter((id): id is string => !!id));
+  const attendance = scannedTickets.length ? {
+    scanned: scannedTickets.length,
+    rate: scannedTickets.length / tickets.length,
+    byHour: scansByHour(scannedTickets.map((t) => t.checked_in_at!)),
+    byTier: byTier.filter((t) => !t.free).map((t) => ({ label: t.name, tickets: t.tickets, scanned: t.scanned }))
+      .sort((a, b) => a.scanned / a.tickets - b.scanned / b.tickets),
+    byChannel: [...countBy(tickets, (t) => orderOf.get(t.order_id)?.channel ?? null)].map(({ label, count }) => ({
+      label, tickets: count,
+      scanned: scannedTickets.filter((t) => (orderOf.get(t.order_id)?.channel ?? "Unknown") === label).length,
+    })),
+    free: { tickets: byTier.filter((t) => t.free).reduce((n, t) => n + t.tickets, 0),
+            scanned: byTier.filter((t) => t.free).reduce((n, t) => n + t.scanned, 0) },
+  } : null;
+
   const ages = new Map<AgeBand, number>(AGE_BANDS.map((b) => [b, 0]));
   for (const p of buyers) if (p.age_band) ages.set(p.age_band, (ages.get(p.age_band) ?? 0) + 1);
 
@@ -92,12 +120,14 @@ export function analyzeEvent(input: EventAnalysisInput) {
       tickets: tickets.length,
       revenue,
       unpricedTickets,
+      freeTickets: byTier.filter((t) => t.free).reduce((n, t) => n + t.tickets, 0),
       ticketsPerOrder: active.length ? tickets.length / active.length : 0,
       // The ticket sales period, read from the orders themselves.
       firstSale: active.reduce((m, o) => (!m || o.purchased_at < m ? o.purchased_at : m), "").slice(0, 10) || null,
       lastSale: lastSale.slice(0, 10) || null,
     },
     tiers: byTier,
+    attendance,
     sessions: bySession,
     lead,
     weekly,
@@ -109,7 +139,11 @@ export function analyzeEvent(input: EventAnalysisInput) {
       ages: AGE_BANDS.map((b) => ({ label: b, people: ages.get(b) ?? 0 })),
       noAge: buyers.filter((p) => !p.age_band).length,
       genders: countBy(buyers, (p) => p.gender),
-      provinces: countBy(buyers, (p) => p.province_name ?? p.province_code).slice(0, 8),
+      provinces: countBy(buyers, (p) => p.province_name ?? p.province_code).filter((r) => r.label !== "Unknown").slice(0, 8),
+      noRegion: buyers.filter((p) => !p.province_code && !p.province_name).length,
+      // Ticket holders with a scanned ticket, and those whose tickets weren't scanned.
+      attended: attendance ? holdersScanned.size : 0,
+      notScanned: attendance ? holders.size - holdersScanned.size : 0,
       reachableWa: buyers.filter((p) => !!p.phone_e164).length,
       reachableEmail: buyers.filter((p) => !!p.email).length,
     },
@@ -144,4 +178,24 @@ export function weeklyTickets(purchasedAt: string[]): { week: string; tickets: n
     out.push({ week: new Date(w).toISOString().slice(0, 10), tickets: counts.get(w) ?? 0 });
   }
   return out;
+}
+
+/**
+ * Gate scans per hour, Jakarta time (UTC+7). A multi-day event names the day
+ * too, so Friday 20:00 and Saturday 20:00 don't merge.
+ */
+export function scansByHour(checkedInAt: string[]): { label: string; tickets: number }[] {
+  const local = checkedInAt.map((iso) => new Date(Date.parse(iso) + 7 * 3_600_000));
+  const days = new Set(local.map((d) => d.toISOString().slice(0, 10)));
+  const counts = new Map<number, number>();
+  for (const d of local) {
+    const hour = Math.floor(d.getTime() / 3_600_000);
+    counts.set(hour, (counts.get(hour) ?? 0) + 1);
+  }
+  const fmt = (hour: number) => {
+    const d = new Date(hour * 3_600_000);
+    const hh = `${String(d.getUTCHours()).padStart(2, "0")}:00`;
+    return days.size > 1 ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${d.getUTCDate()} ${hh}` : hh;
+  };
+  return [...counts].sort(([a], [b]) => a - b).map(([hour, tickets]) => ({ label: fmt(hour), tickets }));
 }

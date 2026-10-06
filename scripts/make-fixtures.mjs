@@ -127,6 +127,22 @@ for (const person of people) {
   }
 }
 
+// Gate scans for one event (Get Real Vol. 5), so the demo shows attendance.
+// Derived from each ticket code rather than rnd(), so the rest of the data
+// stays identical. About three in four tickets are scanned, 17:00–22:59 WIB.
+{
+  const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const byId = new Map(orders.map((o) => [o.id, o]));
+  for (const t of tickets) {
+    const o = byId.get(t.order_id);
+    if (o?.event_id !== "e4") continue;
+    t.holder_person_id = o.person_id;
+    const h = hash(t.ticket_code);
+    t.checked_in_at = h % 4 === 0 ? null
+      : new Date(Date.UTC(2026, 5, 20, 10 + (h % 6), (h >> 3) % 60)).toISOString();
+  }
+}
+
 // ---------------------------------------------------------------- derive
 
 const byPerson = new Map(people.map((p) => [p.id, []]));
@@ -171,7 +187,9 @@ const pctRank = (values) => {
 const priceRank = pctRank(stats.filter((s) => s.avg_price_idr != null).map((s) => s.avg_price_idr));
 const leadRank = pctRank(stats.filter((s) => s.median_lead_days != null).map((s) => s.median_lead_days));
 
-const band = (s) => s == null ? null : s >= 80 ? "core" : s >= 60 ? "strong" : s >= 40 ? "moderate" : s >= 20 ? "light" : "dormant";
+// Bands are relative, as in buying_power_banded: top 10% core, next 20% strong,
+// next 30% moderate, next 25% light, bottom 15% dormant. Set after scoring.
+const bandOf = (pct) => pct >= 0.9 ? "core" : pct >= 0.7 ? "strong" : pct >= 0.4 ? "moderate" : pct >= 0.15 ? "light" : "dormant";
 
 const enriched = people.map((p) => {
   const s = stats.find((x) => x.person_id === p.id);
@@ -191,7 +209,7 @@ const enriched = people.map((p) => {
       frequency_pct: Math.min(s.event_count, 6) / 6, recency_decay: recency, lead_pct: lead,
     },
     score,
-    band: band(score),
+    band: null,
     segments: {
       first_timer: s.order_count === 1,
       returner: s.event_count >= 2,
@@ -214,6 +232,14 @@ const enriched = people.map((p) => {
 const round4 = (v) => (typeof v === "number" && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v);
 const deepRound = (o) => JSON.parse(JSON.stringify(o), (_k, v) => round4(v));
 
+{
+  const raw = (p) => 35 * p.components.monetary_pct + 20 * p.components.tier_pct + 20 * p.components.frequency_pct
+    + 15 * p.components.recency_decay + 10 * p.components.lead_pct;
+  const scored = enriched.filter((p) => p.score != null).sort((a, b) => raw(a) - raw(b));
+  const rankOf = new Map();
+  scored.forEach((p, i) => { if (i === 0 || raw(p) !== raw(scored[i - 1])) rankOf.set(raw(p), i); });
+  for (const p of scored) p.band = bandOf(scored.length > 1 ? rankOf.get(raw(p)) / (scored.length - 1) : 1);
+}
 const out = deepRound({
   generated_at: TODAY.toISOString(),
   demo: true,

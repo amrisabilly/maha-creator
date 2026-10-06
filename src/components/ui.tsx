@@ -250,3 +250,51 @@ export function Spinner({ className = "" }: { className?: string }) {
     />
   );
 }
+
+/**
+ * Several cumulative lines on one axis — sales pace per edition, by days
+ * before the show. The newest line is the signal colour; older ones step down
+ * in contrast and are dashed, so the comparison reads without a colour key.
+ */
+export function PaceChart({ series, span, height = 180, label }: {
+  series: { id: string; name: string; points: { daysBefore: number; tickets: number }[] }[];
+  span: number; height?: number; label: string;
+}) {
+  if (!series.length) return null;
+  const w = 600;
+  const max = Math.max(...series.flatMap((s) => s.points.map((p) => p.tickets)), 1);
+  const x = (daysBefore: number) => (span ? ((span - daysBefore) / span) * w : w / 2);
+  const y = (tickets: number) => height - 6 - (tickets / max) * (height - 18);
+  const newest = series.length - 1;
+  return (
+    <figure>
+      <svg viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" className="w-full" style={{ height }} role="img" aria-label={label}>
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line key={f} x1={0} x2={w} y1={y(max * f)} y2={y(max * f)} stroke="var(--line)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        ))}
+        {series.map((s, i) => (
+          <path key={s.id}
+            d={s.points.map((p, j) => `${j ? "L" : "M"}${x(p.daysBefore).toFixed(1)},${y(p.tickets).toFixed(1)}`).join(" ")}
+            fill="none" stroke={i === newest ? "var(--signal)" : "var(--muted)"}
+            strokeOpacity={i === newest ? 1 : 0.45 + 0.4 * (i / Math.max(newest, 1))}
+            strokeDasharray={i === newest ? undefined : "5 4"} strokeWidth={i === newest ? 2 : 1.5}
+            vectorEffect="non-scaling-stroke">
+            <title>{`${s.name}: ${s.points.at(-1)?.tickets.toLocaleString("id-ID")} tickets`}</title>
+          </path>
+        ))}
+      </svg>
+      <figcaption className="flex flex-wrap justify-between gap-2 text-xs text-muted mt-2 tnum">
+        <span>{span} days before</span>
+        <span className="flex flex-wrap gap-3">
+          {series.map((s, i) => (
+            <span key={s.id} className="inline-flex items-center gap-1.5">
+              <span className={`inline-block w-4 border-t-2 ${i === newest ? "border-signal" : "border-muted border-dashed"}`} aria-hidden />
+              {s.name}
+            </span>
+          ))}
+        </span>
+        <span>Show day</span>
+      </figcaption>
+    </figure>
+  );
+}

@@ -1,10 +1,11 @@
 "use client";
 import { EventMatchSelect } from "@/components/event-match-select";
+import { AudienceExtraFilters, type SentCampaign } from "@/components/audience-extra-filters";
 import { useMemo, useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  AGE_BANDS, BANDS, BAND_LABEL, brandLabel, SEGMENTS, SEGMENT_LABEL,
+  AGE_BANDS, BANDS, BAND_LABEL, BAND_SHARE, brandLabel, SEGMENTS, SEGMENT_HINT, SEGMENT_LABEL,
   type AgeBand, type Band, type EventRow, type EventSetup, type Filters, type Person, type Segment,
 } from "@/lib/types";
 import { ScoreCell, num } from "@/components/ui";
@@ -19,9 +20,9 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
   return next.length ? next : undefined;
 }
 
-export function PeopleView({ people, initial, events, setup, scored, summary: initialSummary, remote }: {
+export function PeopleView({ people, initial, events, setup, scored, summary: initialSummary, remote, campaigns = [] }: {
   people: Person[]; initial: Filters; events: EventRow[]; setup: Pick<EventSetup, "categories" | "types">;
-  scored: boolean; summary: AudienceSummary; remote: boolean;
+  scored: boolean; summary: AudienceSummary; remote: boolean; campaigns?: SentCampaign[];
 }) {
   const [f, setFilters] = useState<Filters>(initial);
   const [page,setPage] = useState(0);
@@ -64,7 +65,8 @@ export function PeopleView({ people, initial, events, setup, scored, summary: in
     (f.q ? 1 : 0) + (f.ageBands?.length ?? 0) + (f.genders?.length ?? 0) +
     (f.provinces?.length ?? 0) + (f.brands?.length ?? 0) + (f.excludeBrands?.length ?? 0) +
     (f.events?.length ?? 0) + (f.excludeEvents?.length ?? 0) +
-    (f.segments?.length ?? 0) + (f.bands?.length ?? 0) + (f.reachable ? 1 : 0);
+    (f.segments?.length ?? 0) + (f.bands?.length ?? 0) + (f.reachable ? 1 : 0) +
+    (f.attendance ? 1 : 0) + (f.campaigns?.length ?? 0) + (f.types?.length ?? 0) + (f.excludeTypes?.length ?? 0);
 
   return (
     <div className="flex gap-6 items-start">
@@ -149,10 +151,12 @@ export function PeopleView({ people, initial, events, setup, scored, summary: in
           </>
         ) : null}
 
+        <AudienceExtraFilters f={f} setF={setF} count={count} campaigns={campaigns} />
+
         {scored ? (
           <Group label="Buying power">
             {BANDS.map((b) => (
-              <Check key={b} label={BAND_LABEL[b]} on={!!f.bands?.includes(b)} count={facets.band(b)}
+              <Check key={b} label={BAND_LABEL[b]} hint={`${BAND_SHARE[b]} of scored buyers`} on={!!f.bands?.includes(b)} count={facets.band(b)}
                 onChange={() => setF({ ...f, bands: toggle(f.bands, b) as Band[] })} />
             ))}
           </Group>
@@ -160,7 +164,7 @@ export function PeopleView({ people, initial, events, setup, scored, summary: in
 
         <Group label="Behaviour">
           {SEGMENTS.map((s) => (
-            <Check key={s} label={SEGMENT_LABEL[s]} on={!!f.segments?.includes(s)} count={facets.segment(s)}
+            <Check key={s} label={SEGMENT_LABEL[s]} hint={SEGMENT_HINT[s]} on={!!f.segments?.includes(s)} count={facets.segment(s)}
               onChange={() => setF({ ...f, segments: toggle(f.segments, s) as Segment[] })} />
           ))}
         </Group>
@@ -262,7 +266,9 @@ export function PeopleView({ people, initial, events, setup, scored, summary: in
                         </span>
                       </Cell>
                       <Cell>
-                        {scored
+                        {p.score == null && p.segments?.companion
+                          ? <span className="text-xs text-muted" title={SEGMENT_HINT.companion}>Companion</span>
+                          : scored
                           ? <ScoreCell score={p.score} band={p.band} />
                           : <span className="text-muted text-xs">price the tiers</span>}
                       </Cell>
@@ -318,11 +324,11 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Check({ label, on, count, onChange }: {
-  label: string; on: boolean; count?: number; onChange: () => void;
+function Check({ label, hint, on, count, onChange }: {
+  label: string; hint?: string; on: boolean; count?: number; onChange: () => void;
 }) {
   return (
-    <label className={`flex items-center gap-2 cursor-pointer ${count === 0 && !on ? "opacity-40" : ""}`}>
+    <label title={hint} className={`flex items-center gap-2 cursor-pointer ${count === 0 && !on ? "opacity-40" : ""}`}>
       <input type="checkbox" checked={on} onChange={onChange} className="w-3 h-3 accent-[var(--signal)]" />
       <span className={`truncate ${on ? "text-ink" : "text-muted"}`}>{label}</span>
       {count === undefined ? null : <span className="ml-auto tnum text-muted shrink-0">{num(count)}</span>}

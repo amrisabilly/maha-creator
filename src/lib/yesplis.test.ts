@@ -89,3 +89,20 @@ test("check-ins and counter sales are read", () => {
   assert.equal(p.orders[0].channel, "offline");
   assert.equal(parseYesplisTime("25 Jan 2026, 15:27")?.toISOString(), "2026-01-25T08:27:00.000Z");
 });
+
+test("a city question column gives attendees a province; an unknown city is reported", () => {
+  const aoa = [["Nama Event: Land Of Koplo 2026"], [], [...HEADER, "Kota Domisili"],
+    [...row(1, {}), "Kab. Sleman"], [...row(2, { booking: "B-2", name: "Sari Dewi", phone: "+6281200000002" }), "Atlantis"]];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Daftar Pengunjung Aktif");
+  const file = parseYesplisWorkbook(wb);
+  assert.equal(file.cityColumn, "Kota Domisili");
+  const p = planYesplis(file);
+  assert.equal(p.people.find((x) => x.full_name === "Budi Santoso")!.province_code, "34");
+  assert.equal(p.people.find((x) => x.full_name === "Sari Dewi")!.province_code, null);
+  assert.ok(p.demographics_failures.some((f) => /Atlantis/.test(f.reason)));
+});
+
+test("an export without a city column leaves regions empty", () => {
+  assert.equal(parseYesplisWorkbook(workbook([{}])).cityColumn, null);
+});

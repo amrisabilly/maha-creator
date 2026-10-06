@@ -1,4 +1,4 @@
-import type { Filters, Person } from "./types.ts";
+import type { Attendance, Filters, Person } from "./types.ts";
 
 /**
  * Audience filtering (PRD §7). Filters compose: every populated field narrows
@@ -33,11 +33,27 @@ export function filterPeople(people: Person[], f: Filters): Person[] {
     // filter matches nobody rather than silently matching everyone.
     if (f.types?.length) return false;
 
+    if (f.attendance && attendanceOf(p, f.events) !== f.attendance) return false;
+    // Demo data has no campaign history, so a campaign filter matches nobody.
+    if (f.campaigns?.length) return false;
+
     if (f.reachable === "wa" && !p.phone_e164) return false;
     if (f.reachable === "email" && !p.email) return false;
 
     return true;
   });
+}
+
+/**
+ * Whether someone was scanned in at the selected events (or at any event when
+ * none are selected). "attended" beats "no_show"; "unknown" means none of
+ * those events scanned their tickets, so nothing can be said.
+ */
+export function attendanceOf(p: Person, events?: string[]): Attendance {
+  const inScope = (ids: string[] | undefined) => (events?.length ? (ids ?? []).some((id) => events.includes(id)) : !!ids?.length);
+  if (inScope(p.attended_event_ids)) return "attended";
+  if (inScope(p.no_show_event_ids)) return "no_show";
+  return "unknown";
 }
 
 /** Reachable counts for the composer — the gap that actually matters (PRD §9.4). */

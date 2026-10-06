@@ -1,5 +1,6 @@
 "use client";
 import { EventMatchSelect } from "@/components/event-match-select";
+import { AudienceExtraFilters, type SentCampaign } from "@/components/audience-extra-filters";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { filterPeople } from "@/lib/filter";
@@ -19,12 +20,12 @@ function toggle<T>(list: T[] | undefined, v: T): T[] | undefined {
 }
 
 export function Composer({
-  people, templates, events, setup, initial, tierOf, scored, summary: initialSummary, remote,
+  people, templates, events, setup, initial, tierOf, scored, summary: initialSummary, remote, campaigns = [],
 }: {
   people: Person[]; templates: Template[]; events: EventRow[]; initial: Filters;
   setup: Pick<EventSetup, "categories" | "types">;
   tierOf: Record<string, string>; scored: boolean;
-  summary: AudienceSummary; remote: boolean;
+  summary: AudienceSummary; remote: boolean; campaigns?: SentCampaign[];
 }) {
   const [testTo, setTestTo] = useState("");
   const [testMsg, setTestMsg] = useState<string | null>(null);
@@ -174,6 +175,7 @@ export function Composer({
                   onChange={() => setF({ ...f, excludeEvents: toggle(f.excludeEvents, e.id) })} />
               ))}
             </Group>
+            <AudienceExtraFilters f={f} setF={setF} count={count} campaigns={campaigns} />
             {scored ? (
               <Group label="Buying power">
                 {BANDS.map((b) => (

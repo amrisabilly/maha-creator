@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { chunk } from "@/lib/chunk";
+import { getCampaignResults } from "@/lib/data";
 import { PageHeader, Table, Td, Th, date, idr, num } from "@/components/ui";
 import { CampaignProgress } from "@/components/campaign-progress";
 
@@ -39,6 +40,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   }
 
   const count = (s: string) => rows.filter((r) => r.status === s).length;
+  const result = campaign.dry_run ? null : (await getCampaignResults()).get(id) ?? null;
   const sorted = [...rows].sort((a, b) =>
     Number(b.status === "failed") - Number(a.status === "failed"));
 
@@ -64,12 +66,32 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             </Td>
           </tr>
           <tr><Td>Estimated cost</Td><Td right tnum>{idr(campaign.est_cost_idr)}</Td></tr>
+          {result ? (
+            <>
+              <tr>
+                <Td>Bought within 14 days</Td>
+                <Td right tnum>
+                  {num(result.converted)} of {num(result.reached)} reached
+                  <span className="text-muted"> ({Math.round((result.converted / Math.max(result.reached, 1)) * 100)}%)</span>
+                </Td>
+              </tr>
+              <tr><Td>Their orders · tickets</Td><Td right tnum>{num(result.orders)} · {num(result.tickets)}</Td></tr>
+              <tr><Td>Their revenue</Td><Td right tnum>{idr(result.revenue)}</Td></tr>
+            </>
+          ) : null}
         </tbody>
       </Table>
 
       {campaign.status === "sending" && canProcess ? <CampaignProgress campaignId={id} /> : null}
       {count("unknown") > 0 ? (
         <p className="text-xs text-danger my-4">Some delivery outcomes are unknown. Check the provider records before sending those messages again.</p>
+      ) : null}
+
+      {result ? (
+        <p className="text-xs text-muted mt-3">
+          Counts recipients with an order in the 14 days after this campaign reached them, from the sales files imported so far.{" "}
+          <Link href={`/people?campaign=${id}`} className="underline">See everyone it reached</Link> — add &ldquo;Did not buy this event&rdquo; to get a follow-up list.
+        </p>
       ) : null}
 
       <h2 className="text-xs text-muted mt-8 mb-2">Recipients</h2>

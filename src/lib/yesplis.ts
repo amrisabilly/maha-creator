@@ -10,6 +10,7 @@
 import * as XLSX from "xlsx";
 import { normalizePhone } from "./artatix/phone.ts";
 import { normalizeName } from "./artatix/parse.ts";
+import { provinceFromCity } from "./city-province.ts";
 import type { ImportError, ImportPlan, PlannedOrder, PlannedPerson, PlannedTicket, PlannedTier } from "./import.ts";
 
 export const YESPLIS_SHEET = "Daftar Pengunjung Aktif";
@@ -23,12 +24,20 @@ const COLUMNS = {
 } as const;
 type Col = keyof typeof COLUMNS;
 
-export type YesplisRow = { sheetRow: number } & Record<Col, unknown>;
+/**
+ * An optional checkout question for the attendee's city. Yesplis puts custom
+ * questions in extra columns headed with the question text.
+ */
+const CITY_HEADER = /^(kota|kabupaten|kota\s*\/\s*kabupaten|kabupaten\s*\/\s*kota|kota domisili|domisili|asal kota|kota asal|city|kota tinggal)\b/i;
+
+export type YesplisRow = { sheetRow: number; city?: unknown } & Record<Col, unknown>;
 export type YesplisFile = {
   format: "yesplis";
   eventName: string | null;
   exportedAtRaw: string | null;
   headerRow: number;
+  /** The city question's column header, when the export has one. */
+  cityColumn?: string | null;
   rows: YesplisRow[];
 };
 
@@ -46,6 +55,8 @@ export function parseYesplisWorkbook(wb: XLSX.WorkBook): YesplisFile {
   if (headerIdx === -1) throw new Error(`Couldn't find the header row (a "${COLUMNS.tier}" column) in this Yesplis file`);
   const header = grid[headerIdx].map((c) => String(c ?? "").trim());
   const at = Object.fromEntries(Object.entries(COLUMNS).map(([k, label]) => [k, header.indexOf(label)])) as Record<Col, number>;
+  const known = new Set<string>(Object.values(COLUMNS));
+  const cityAt = header.findIndex((h) => !known.has(h) && CITY_HEADER.test(h));
   const missing = (Object.keys(COLUMNS) as Col[]).filter((k) => at[k] === -1 && !["dob", "gender", "phone", "checkedInAt", "seller"].includes(k));
   if (missing.length) throw new Error(`This Yesplis file is missing: ${missing.map((k) => COLUMNS[k]).join(", ")}`);
 
@@ -56,6 +67,7 @@ export function parseYesplisWorkbook(wb: XLSX.WorkBook): YesplisFile {
     if (!r || r.every((c) => c == null || c === "")) return;
     const row = { sheetRow: headerIdx + 2 + i } as YesplisRow;
     for (const k of Object.keys(COLUMNS) as Col[]) row[k] = at[k] === -1 ? null : r[at[k]];
+    if (cityAt !== -1) row.city = r[cityAt];
     rows.push(row);
   });
   return {
@@ -63,6 +75,7 @@ export function parseYesplisWorkbook(wb: XLSX.WorkBook): YesplisFile {
     eventName: after("Nama Event:"),
     exportedAtRaw: preamble.find((l) => /^Dieksport (Pada|Tanggal)/i.test(l)) ?? preamble[2] ?? null,
     headerRow: headerIdx + 1,
+    cityColumn: cityAt === -1 ? null : header[cityAt],
     rows,
   };
 }
@@ -143,6 +156,7 @@ export function planYesplis(file: YesplisFile): ImportPlan {
     // Same person on several rows: fill gaps, never blank what's known.
     people.set(key, { ...seen,
       email: seen.email ?? p.email, phone_e164: seen.phone_e164 ?? p.phone_e164,
+      province_code: seen.province_code ?? p.province_code,
       ...(seen.dob || seen.gender ? {} : { dob: p.dob, gender: p.gender, demographics_source: p.demographics_source }) });
   };
 
@@ -164,8 +178,11 @@ export function planYesplis(file: YesplisFile): ImportPlan {
     if (implausible) demographicsFailures.push({ row: r.sheetRow, reason: "birthday gives an implausible age — ignored" });
     const g = text(r.gender)?.toLowerCase();
     const gender = g === "male" || g === "laki-laki" || g === "m" ? "M" : g === "female" || g === "perempuan" || g === "f" ? "F" : null;
-    keep(key, { key, phone_e164: phone, email, full_name: name, dob, gender, province_code: null, regency_code: null,
-      nik_hash: null, demographics_source: dob || gender ? "platform" : "undecodable", needs_review: false });
+    const city = text(r.city);
+    const province = city ? provinceFromCity(city) : null;
+    if (city && !province) demographicsFailures.push({ row: r.sheetRow, reason: `city "${city}" not recognised — region left empty` });
+    keep(key, { key, phone_e164: phone, email, full_name: name, dob, gender, province_code: province, regency_code: null,
+      nik_hash: null, demographics_source: dob || gender || province ? "platform" : "undecodable", needs_review: false });
 
     if (!invoiceBuyer.has(invoice)) {
       invoiceBuyer.set(invoice, { name: normalizeName(r.buyerName), email: text(r.buyerEmail)?.toLowerCase() ?? null });
