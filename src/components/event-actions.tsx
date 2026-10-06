@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deleteEvent } from "@/app/actions";
+import { deleteEvent, previewDeleteEvent, type EventDeleteImpact } from "@/app/actions";
 import { EventForm } from "@/components/event-form";
 import type { EventRow } from "@/lib/types";
 
@@ -17,6 +17,8 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [impact, setImpact] = useState<EventDeleteImpact | null>(null);
+  const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -46,18 +48,45 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
   }
 
   if (confirming) {
+    const empty = impact && !impact.orders && !impact.imports;
+    const nameMatches = typed.trim() === event.name.trim();
+    const cancel = () => { setConfirming(false); setImpact(null); setTyped(""); };
     return (
-      <div className="text-right shrink-0">
-        <span className="flex items-center gap-2 text-xs justify-end">
-          <span className="text-muted whitespace-nowrap">Delete this event?</span>
-          <button
+      <div className="text-right shrink-0 text-xs max-w-sm">
+        {!impact ? (
+          <span className="text-muted">{error ? null : "Checking what this would remove…"}</span>
+        ) : empty ? (
+          <p className="text-muted">Delete {event.name}? It has no sales or imports.</p>
+        ) : (
+          <>
+            <p className="text-danger font-medium">This permanently removes {event.name} and:</p>
+            <ul className="text-muted tnum mt-1 space-y-0.5">
+              <li>{impact.orders} orders and {impact.tickets} tickets</li>
+              <li>{impact.imports} import{impact.imports === 1 ? "" : "s"}</li>
+              <li>{impact.peopleRemoved} buyers with no other purchase</li>
+              {impact.peopleKept ? <li>{impact.peopleKept} buyers of other events are kept</li> : null}
+            </ul>
+            <label className="block mt-2 text-muted">
+              Type <span className="text-ink font-medium">{event.name}</span> to confirm
+              <input
+                className="block w-full mt-1 text-right"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                aria-label={`Type ${event.name} to confirm`}
+                autoFocus
+              />
+            </label>
+          </>
+        )}
+        <span className="flex items-center gap-2 justify-end mt-2">
+          {impact ? <button
             type="button"
-            disabled={pending}
+            disabled={pending || (!empty && !nameMatches)}
             onClick={() => start(async () => {
               setError(null);
               try {
                 const res = await deleteEvent(event.id);
-                if (res.ok) { setConfirming(false); router.refresh(); }
+                if (res.ok) { cancel(); router.refresh(); }
                 else setError(res.error);
               } catch {
                 setError("Could not confirm the deletion. Refresh the page and try again.");
@@ -65,14 +94,14 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
             })}
             className="text-danger underline font-medium whitespace-nowrap disabled:opacity-40"
           >
-            {pending ? "Deleting…" : "Yes, delete"}
-          </button>
-          <button type="button" disabled={pending} onClick={() => setConfirming(false)}
+            {pending ? "Deleting…" : empty ? "Yes, delete" : "Delete everything"}
+          </button> : null}
+          <button type="button" disabled={pending} onClick={cancel}
                   className="text-muted underline whitespace-nowrap">
             Cancel
           </button>
         </span>
-        {error ? <p role="alert" className="text-danger text-xs mt-1 max-w-xs">{error}</p> : null}
+        {error ? <p role="alert" className="text-danger mt-1">{error}</p> : null}
       </div>
     );
   }
@@ -96,10 +125,13 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
         </button> : null}
         {canDelete ? <button
           type="button"
-          onClick={() => {
+          onClick={async () => {
             if (detailsRef.current) detailsRef.current.open = false;
             setConfirming(true);
             setError(null);
+            const res = await previewDeleteEvent(event.id);
+            if (res.ok) setImpact(res.impact);
+            else setError(res.error);
           }}
           className="block w-full text-left px-2 py-1.5 rounded-md text-danger hover:bg-danger/10"
         >

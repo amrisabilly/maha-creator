@@ -105,39 +105,34 @@ export async function updateEvent(id: string, form: FormData): Promise<EventResu
   return { ok: true, event: data };
 }
 
+export type EventDeleteImpact = {
+  orders: number; tickets: number; imports: number; peopleRemoved: number; peopleKept: number;
+};
+
+/** What deleting an event takes with it, counted before anyone confirms. */
+export async function previewDeleteEvent(
+  id: string,
+): Promise<{ ok: true; impact: EventDeleteImpact } | { ok: false; error: string }> {
+  const db = await createClient();
+  if (!db) return { ok: false, error: NO_DB };
+  if (!(await isAdmin(db))) return { ok: false, error: adminOnly("delete an event") };
+  const { data, error } = await db.rpc("preview_event_delete", { event_id: id });
+  if (error) return { ok: false, error: friendlyDbError(error).message };
+  return { ok: true, impact: data as EventDeleteImpact };
+}
+
 /**
- * Only removes an event that has nothing real attached to it. `event_sessions`
- * and `ticket_tiers` cascade automatically, but `orders` and `import_batches`
- * do not (PRD data is never silently cascaded away) — Postgres refuses the
- * delete with a foreign-key error if any exist, which is translated below
- * rather than left as raw SQL.
+ * Removes the event with its orders, tickets, imports, tiers and sessions, and
+ * buyers left with no other purchase — one transaction, audited, scores
+ * refreshed. Buyers of other events keep their record.
  */
 export async function deleteEvent(id: string): Promise<ActionResult> {
   const db = await createClient();
   if (!db) return { ok: false, error: NO_DB };
   if (!(await isAdmin(db))) return { ok: false, error: adminOnly("delete an event") };
-
-  const { data: gone, error } = await db.from("events").delete().eq("id", id).select("id");
-  if (!error && !gone?.length) return { ok: false, error: "That event no longer exists." };
-  if (error) {
-    if (error.code === "23503") {
-      return {
-        ok: false,
-        error: "This event has sales, import history, or consent records attached. " +
-               "An admin can remove its imports in Settings → Import history first. " +
-               "Events with remaining sales or consent records cannot be deleted.",
-      };
-    }
-    return { ok: false, error: error.message };
-  }
-
-  await db.from("audit_log").insert({
-    action: "delete_event",
-    detail: { event_id: id },
-    row_count: 1,
-  });
-  revalidatePath("/events");
-  revalidatePath("/import");
+  const { error } = await db.rpc("delete_event_atomic", { event_id: id });
+  if (error) return { ok: false, error: friendlyDbError(error).message };
+  for (const path of ["/events", "/import", "/people", "/settings", "/"]) revalidatePath(path);
   return { ok: true };
 }
 
