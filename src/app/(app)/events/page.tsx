@@ -70,7 +70,10 @@ export default async function EventsPage() {
                   <Link href={`/people?event=${e.id}`} className="underline hover:text-ink">
                     {num(buyers)} buyers
                   </Link>
-                  {" "}· {num(ticketCount)} tickets · {idr(revenue)}
+                  {" "}· {num(ticketCount)} tickets · {idr(revenue)} ·{" "}
+                  <Link href={`/events/${e.id}`} className="text-signal font-medium hover:underline">
+                    Analysis →
+                  </Link>
                 </p>
               }
               actions={<EventActions event={e} brands={brands} canEdit={canEdit} canDelete={role === "admin"} />}

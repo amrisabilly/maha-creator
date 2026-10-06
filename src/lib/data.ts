@@ -5,6 +5,7 @@ import { hasDatabase } from "./supabase/config.ts";
 import { filterPeople } from "./filter.ts";
 import { latestTierByPerson } from "./campaign.ts";
 import { summarizeAudience, type AudienceSummary } from "./audience.ts";
+import { analyzeEvent, type EventAnalysis } from "./event-analysis.ts";
 import type { EventRow, Filters, OrderRow, Person, Template, TicketRow, TierRow } from "./types.ts";
 
 export const isDemo = !hasDatabase;
@@ -133,6 +134,30 @@ export async function getPricingStatus() {
   return { tiers_total:tiers.length,tiers_priced:priced,tiers_unpriced:tiers.length-priced,
     complete:tiers.length > 0 && tiers.length === priced };
 }
+/** One event with everything its analysis page needs, or null if it doesn't exist. */
+export async function getEventAnalysis(id: string): Promise<{ event: EventRow; analysis: EventAnalysis } | null> {
+  const db = await createClient();
+  const [events, buyers] = await Promise.all([getEvents(), getPeople({ events: [id] })]);
+  const event = events.find((e) => e.id === id);
+  if (!event) return null;
+  if (!db) {
+    const orders = demo.orders.filter((o) => o.event_id === id);
+    const ids = new Set(orders.map((o) => o.id));
+    return { event, analysis: analyzeEvent({ event, events, orders, buyers, sessions: [],
+      tickets: demo.tickets.filter((t) => ids.has(t.order_id)), tiers: demo.tiers.filter((t) => t.event_id === id) }) };
+  }
+  const [orders, tickets, tiers, sessions] = await Promise.all([
+    readPages<OrderRow>((from,to)=>db.from("orders")
+      .select("id,artatix_order_id,person_id,event_id,purchased_at,channel,status").eq("event_id",id).order("id").range(from,to)),
+    readPages<TicketRow>((from,to)=>db.from("tickets")
+      .select("ticket_code,order_id,tier_id,session_id,merch_size,orders!inner(event_id)")
+      .eq("orders.event_id",id).order("ticket_code").range(from,to)),
+    readPages<TierRow>((from,to)=>db.from("ticket_tiers").select("*").eq("event_id",id).order("id").range(from,to)),
+    readPages<{ id: string; name: string }>((from,to)=>db.from("event_sessions").select("id,name").eq("event_id",id).order("id").range(from,to)),
+  ]);
+  return { event, analysis: analyzeEvent({ event, events, orders, tickets, tiers, sessions, buyers }) };
+}
+
 export async function getEventTotals() {
   const db = await createClient();
   if (db) return selectAll<{event_id:string;buyers:number;tickets:number;revenue:number}>(db,"event_totals","event_id");

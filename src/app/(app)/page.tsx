@@ -112,7 +112,7 @@ export default async function Dashboard() {
             <tbody>
               {events.map((e) => (
                 <tr key={e.id}>
-                  <Td><Link className="underline" href={`/people?brand=${e.brand}`}>{e.name}</Link></Td>
+                  <Td><Link className="underline" href={`/events/${e.id}`}>{e.name}</Link></Td>
                   <Td>{BRAND_LABEL[e.brand] ?? e.brand}</Td>
                   <Td right tnum>{date(e.event_date)}</Td>
                 </tr>

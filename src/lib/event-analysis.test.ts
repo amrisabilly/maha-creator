@@ -1,0 +1,104 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { analyzeEvent, weeklyTickets, type EventAnalysisInput } from "./event-analysis.ts";
+import type { EventRow, OrderRow, Person, TicketRow, TierRow } from "./types.ts";
+
+const ev = (id: string, event_date: string): EventRow =>
+  ({ id, brand: "carnaval_of_screams", name: `Event ${id}`, edition: null, event_date, city: null });
+const order = (id: string, person_id: string, purchased_at: string, status = "aktif", channel = "online"): OrderRow =>
+  ({ id, artatix_order_id: id, person_id, event_id: "e2", purchased_at, channel, status });
+const ticket = (code: string, order_id: string, tier_id: string | null, session_id: string | null = null): TicketRow =>
+  ({ ticket_code: code, order_id, tier_id, session_id, merch_size: null });
+const tier = (id: string, price_idr: number | null): TierRow =>
+  ({ id, event_id: "e2", raw_label: id, display_name: id.toUpperCase(), price_idr, rank: null });
+const person = (id: string, over: Partial<Person> = {}) =>
+  ({ id, phone_e164: `+62${id}`, email: null, gender: null, age_band: null, province_code: null,
+     province_name: null, event_ids: ["e2"], ...over }) as Person;
+
+function input(over: Partial<EventAnalysisInput> = {}): EventAnalysisInput {
+  return {
+    event: ev("e2", "2025-11-01"),
+    events: [ev("e1", "2024-10-26"), ev("e2", "2025-11-01"), ev("e3", "2026-03-01")],
+    orders: [
+      order("o1", "p1", "2025-08-01T10:00:00Z"),           // 92 days ahead
+      order("o2", "p2", "2025-10-30T10:00:00Z", "aktif", "offline"),  // 1 day ahead
+      order("o3", "p3", "2025-10-20T10:00:00Z", "batal"),  // cancelled: not a sale
+    ],
+    tickets: [
+      ticket("t1", "o1", "gold", "s1"), ticket("t2", "o1", "gold", "s1"),
+      ticket("t3", "o2", "silver", "s2"), ticket("t4", "o3", "gold"),
+    ],
+    tiers: [tier("gold", 300_000), tier("silver", null), tier("unsold", 100_000)],
+    sessions: [{ id: "s1", name: "Day 1" }, { id: "s2", name: "Day 2" }],
+    buyers: [
+      person("p1", { event_ids: ["e1", "e2"], email: "a@b.c", gender: "F", age_band: "20-23", province_name: "DIY" }),
+      person("p2", { event_ids: ["e2", "e3"], gender: "M" }),
+    ],
+    ...over,
+  };
+}
+
+test("counts only active orders as sales, and reports cancellations separately", () => {
+  const a = analyzeEvent(input());
+  assert.equal(a.totals.orders, 2);
+  assert.equal(a.totals.cancelledOrders, 1);
+  assert.equal(a.totals.tickets, 3);
+  assert.equal(a.totals.ticketsPerOrder, 1.5);
+});
+
+test("revenue counts priced tickets only and says how many are unpriced", () => {
+  const a = analyzeEvent(input());
+  assert.equal(a.totals.revenue, 600_000);
+  assert.equal(a.totals.unpricedTickets, 1);
+  const silver = a.tiers.find((t) => t.id === "silver");
+  assert.equal(silver?.revenue, null);
+});
+
+test("breaks sales down by tier and session, leaving out tiers that sold nothing", () => {
+  const a = analyzeEvent(input());
+  assert.deepEqual(a.tiers.map((t) => [t.name, t.tickets, t.buyers]), [["GOLD", 2, 1], ["SILVER", 1, 1]]);
+  assert.deepEqual(a.sessions, [{ label: "Day 1", count: 2 }, { label: "Day 2", count: 1 }]);
+  // Equal counts fall back to alphabetical order.
+  assert.deepEqual(a.channels, [{ label: "offline", count: 1 }, { label: "online", count: 1 }]);
+});
+
+test("buckets tickets by how far ahead of the event they were bought", () => {
+  const a = analyzeEvent(input());
+  const by = Object.fromEntries(a.lead.map((b) => [b.label, b.tickets]));
+  assert.equal(by["60+ days"], 2);
+  assert.equal(by["1–6 days"], 1);
+  assert.equal(by["Event day or later"], 0);
+});
+
+test("a buyer is returning only if they bought an earlier event, not a later one", () => {
+  const a = analyzeEvent(input());
+  assert.equal(a.audience.returning, 1);  // p1 came to e1 (2024)
+  assert.equal(a.audience.newBuyers, 1);  // p2's other event is in the future
+  assert.deepEqual(a.audience.overlap.map((e) => [e.id, e.buyers]), [["e1", 1], ["e3", 1]]);
+});
+
+test("summarises demographics and reachability of the buyers", () => {
+  const a = analyzeEvent(input());
+  assert.equal(a.audience.reachableWa, 2);
+  assert.equal(a.audience.reachableEmail, 1);
+  assert.equal(a.audience.noAge, 1);
+  assert.equal(a.audience.ages.find((b) => b.label === "20-23")?.people, 1);
+  assert.deepEqual(a.audience.provinces, [{ label: "DIY", count: 1 }, { label: "Unknown", count: 1 }]);
+});
+
+test("an event with no sales analyses to zeros, not errors", () => {
+  const a = analyzeEvent(input({ orders: [], tickets: [], buyers: [] }));
+  assert.equal(a.totals.tickets, 0);
+  assert.equal(a.totals.ticketsPerOrder, 0);
+  assert.deepEqual(a.weekly, []);
+  assert.deepEqual(a.tiers, []);
+});
+
+test("weekly sales start on Monday and keep empty weeks", () => {
+  // Wed 1 Oct and Thu 16 Oct 2025: three weeks, the middle one empty.
+  assert.deepEqual(weeklyTickets(["2025-10-01T09:00:00Z", "2025-10-16T09:00:00Z", "2025-10-02T09:00:00Z"]), [
+    { week: "2025-09-29", tickets: 2 },
+    { week: "2025-10-06", tickets: 0 },
+    { week: "2025-10-13", tickets: 1 },
+  ]);
+});
