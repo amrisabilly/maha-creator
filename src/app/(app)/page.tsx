@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { getDataHealth, getEvents, getAudienceSummary, getEventTotals, getPricingStatus, isDemo } from "@/lib/data";
+import { getDataHealth, getEvents, getEventSetup, getAudienceSummary, getEventTotals, getPricingStatus, isDemo } from "@/lib/data";
+import { analyzeTypes } from "@/lib/type-analysis";
+import { TypeBreakdown } from "@/components/type-breakdown";
 import { DataHealthPanel } from "@/components/data-health";
 import { brandLabel, BANDS, AGE_BANDS, BAND_LABEL } from "@/lib/types";
 import { DemoBanner, PageHeader, PillButton, RadialTicks, Stat, date, idr, num } from "@/components/ui";
@@ -25,9 +27,10 @@ function BarRow({ label, value, max, href, tone = "bg-signal" }: {
 }
 
 export default async function Dashboard() {
-  const [summary, events, pricing, totals, health] = await Promise.all([
-    getAudienceSummary(), getEvents(), getPricingStatus(), getEventTotals(), getDataHealth(),
+  const [summary, events, pricing, totals, health, setup] = await Promise.all([
+    getAudienceSummary(), getEvents(), getPricingStatus(), getEventTotals(), getDataHealth(), getEventSetup(),
   ]);
+  const byType = analyzeTypes({ setup, events, totals, peopleByType: summary.facets.types ?? {} });
 
   const { wa, email, noAge, total } = summary;
   const bandCounts = BANDS.map((b) => [b, summary.facets.bands[b] ?? 0] as const);
@@ -61,6 +64,7 @@ export default async function Dashboard() {
       </div>
 
       <DataHealthPanel health={health} />
+      <TypeBreakdown data={byType} totalPeople={summary.total} />
 
       <div className="grid md:grid-cols-2 xl:grid-cols-12 gap-4 mb-4">
         <section className="card p-5 xl:col-span-4">
