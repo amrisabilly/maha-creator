@@ -101,3 +101,32 @@ test("splits both tier separators and strips the session suffix", () => {
   assert.deepEqual(splitTierLabel("GENERAL ADMISSION"),
     { rawLabel: "GENERAL ADMISSION", displayName: "General Admission", sessionName: null });
 });
+
+test("reads the session when it comes first", () => {
+  // COS 25 labels lead with the day.
+  assert.deepEqual(splitTierLabel("Day 2 - Silver Couple"),
+    { rawLabel: "Day 2 - Silver Couple", displayName: "Silver Couple", sessionName: "Day 2" });
+  assert.deepEqual(splitTierLabel("Hari 1 : VIP"),
+    { rawLabel: "Hari 1 : VIP", displayName: "Vip", sessionName: "Hari 1" });
+});
+
+test("keeps a package suffix as part of the tier, not a session", () => {
+  // Real COS 24 / COS 25 labels: each is a separately priced tier.
+  const cases: [string, string][] = [
+    ["Presale 1 : Circle (4pcs)", "Presale 1 · Circle (4Pcs)"],
+    ["Presale 1 : Couple (2pcs)", "Presale 1 · Couple (2Pcs)"],
+    ["LAWN - SOFA 6 Pax", "Lawn · Sofa 6 Pax"],
+    ["RR - SOFA", "Rr · Sofa"],
+    ["2 Day Pass - Gold Couple", "2 Day Pass · Gold Couple"],
+    ["Early Stage- Gold 1 Day Pass", "Early Stage · Gold 1 Day Pass"],
+  ];
+  for (const [raw, displayName] of cases) {
+    assert.deepEqual(splitTierLabel(raw), { rawLabel: raw, displayName, sessionName: null });
+  }
+  assert.notEqual(splitTierLabel("Presale 1").displayName, splitTierLabel("Presale 1 : Circle (4pcs)").displayName);
+});
+
+test("a hyphen inside a word is not a separator", () => {
+  assert.deepEqual(splitTierLabel("E-Ticket VIP"),
+    { rawLabel: "E-Ticket VIP", displayName: "E-Ticket Vip", sessionName: null });
+});

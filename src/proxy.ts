@@ -9,6 +9,8 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, hasDatabase } from "@/lib/supabase/con
  * protect, so it passes straight through.
  */
 export async function proxy(req: NextRequest) {
+  // This exact route authenticates with CRON_SECRET, not a browser session.
+  if (req.nextUrl.pathname === "/api/cron/campaigns") return NextResponse.next();
   if (!hasDatabase) return NextResponse.next();
 
   let res = NextResponse.next({ request: req });

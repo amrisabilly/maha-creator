@@ -1,13 +1,13 @@
 # Review fixes and rollout
 
-The changes are local and tested. No production migrations or authentication settings have been changed. The connected Supabase project reports `INACTIVE`.
+Production migrations through `20261006060740_audience_queries.sql` were applied on 2026-10-06 (see the coordination handoff log). Authentication dashboard checks remain tracked in Parts 1–2 of `next-steps-plan.md`. No messages were sent during local verification.
 
 ## Rollout order
 
-1. Restore the existing Supabase project when ready to deploy. Apply Claude's `0009_undo_failed_import.sql` if not already applied, then the five timestamped migrations in order. These follow the repository's existing numbered migrations; don't rename or rewrite already-applied migrations.
+1. Production migration rollout is complete through `audience_queries`. For a fresh environment, apply all migrations in order. Do not rename or rewrite applied migrations; use new timestamped migrations for later changes. No further production migration is authorized by the current Codex task.
 2. In Supabase Authentication settings, disable **Allow new users to sign up**. Login now sends `shouldCreateUser: false`; the database trigger also assigns new accounts `pending`, protecting against direct Auth API signup. Invite approved users and have an admin set `profiles.role` to `viewer`, `operator`, or `admin`. Existing roles are preserved: review existing viewers because the previous login flow granted that role automatically.
 3. Deploy the application alongside the migrations. Old application versions should not continue writing imports while the new transactional import path rolls out.
-4. Start a persistent worker with `npm run campaigns:worker`. Set `NEXT_PUBLIC_SUPABASE_URL`, server-only `SUPABASE_SERVICE_ROLE_KEY`, and the desired provider credentials in its environment. Never expose the service key with a `NEXT_PUBLIC_` name. A process supervisor should restart the worker if it exits. A scheduler can instead run `npm run campaigns:worker -- --once` repeatedly. Until a worker is running, staff can use **Continue sending** on a queued campaign's detail page.
+4. Configure the Vercel Cron worker as documented in [README](../README.md#campaign-worker). It runs one bounded pass with `CRON_SECRET` authentication and a server-only service key. Keep `CAMPAIGN_WORKER_ENABLED=false` until provider credentials and operator-only test setup are ready. The initial daily schedule supports Hobby; use a minute cadence on Pro/Enterprise. An always-on host can instead run `npm run campaigns:worker` with a process supervisor, or a scheduler can invoke `--once`. The CLI and staff **Continue sending** action are separate delivery paths, not controlled by the Cron enable flag.
 5. Verify an invited viewer can browse but cannot import/send/delete, an operator can import/send but cannot delete, and an admin can export/delete. Run one test campaign to an operator-owned destination and check the provider ID and audit record. No real messages were sent during local verification.
 
 ## Behavior changes

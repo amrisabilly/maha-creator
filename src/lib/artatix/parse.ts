@@ -29,9 +29,18 @@ export function normalizeName(v: unknown): string | null {
     .join(" ");
 }
 
+/** A day of a multi-day event. "2 Day Pass" spans days, so it is a tier. */
+const SESSION = /^(?:day|hari)\s*\d+$/i;
+
 /**
- * "THE SUN : Day 2" and "THE STRENGTH - Day 2" both appear. The suffix is the
- * session name, so it is stripped from the tier's display name.
+ * Labels are two parts joined by ":" or "-", in either order, and the second
+ * part isn't always a session:
+ *   "THE SUN : Day 2"            tier, session
+ *   "Day 2 - Silver Couple"      session, tier
+ *   "Presale 1 : Circle (4pcs)"  tier and its package — one tier, no session
+ * Only a part that looks like a day is taken as the session; otherwise the
+ * whole label names the tier, so differently priced packages stay distinct.
+ * A hyphen inside a word ("E-Ticket") is not a separator.
  */
 export function splitTierLabel(raw: string): {
   rawLabel: string;
@@ -39,13 +48,13 @@ export function splitTierLabel(raw: string): {
   sessionName: string | null;
 } {
   const rawLabel = raw.trim().replace(/\s+/g, " ");
-  const m = /^(.*?)\s*[:\-]\s*(.+)$/.exec(rawLabel);
-  const tier = m ? m[1] : rawLabel;
-  return {
-    rawLabel,
-    displayName: normalizeName(tier) ?? tier,
-    sessionName: m ? m[2].trim() : null,
-  };
+  const m = /^(.+?)(?:\s*:\s*|\s+-\s*|\s*-\s+)(.+)$/.exec(rawLabel);
+  const name = (s: string) => normalizeName(s) ?? s;
+  if (!m) return { rawLabel, displayName: name(rawLabel), sessionName: null };
+  const [, first, second] = m;
+  if (SESSION.test(second)) return { rawLabel, displayName: name(first), sessionName: second };
+  if (SESSION.test(first)) return { rawLabel, displayName: name(second), sessionName: first };
+  return { rawLabel, displayName: `${name(first)} · ${name(second)}`, sessionName: null };
 }
 
 export type Preamble = {

@@ -6,7 +6,7 @@ campaigns go out to filtered slices of it.
 
 Built to the PRD in this repo's brief. Phases 1–6.
 
-Recent security, campaign queue, transactional import/deletion, and pagination changes require the new migrations and worker setup. See [rollout instructions](docs/review-fixes-rollout.md).
+Production migrations through `20261006060740_audience_queries.sql` were applied on 2026-10-06. Campaign delivery still needs worker and provider configuration. See [rollout instructions](docs/review-fixes-rollout.md).
 
 ---
 
@@ -32,7 +32,7 @@ npm run verify:import -- <file.xlsx>   # parse a real export, print aggregates o
 ## Connecting the database
 
 Connected to the Supabase project **MAHA CREATORS CRM** (`ap-southeast-1`).
-All migrations in `supabase/migrations/` (`0001` → `0005`) are applied.
+All 14 migrations through `20261006060740_audience_queries.sql` (`0001`–`0009` plus five timestamped migrations) were applied on 2026-10-06. Add future schema changes as new timestamped migrations.
 
 For a fresh environment:
 
@@ -41,11 +41,51 @@ For a fresh environment:
    publishable key).
 3. In Supabase → Authentication → URL configuration, add every site origin
    (`http://localhost:3000`, the Vercel URL) so sign-in links return to the app.
-4. Sign in. New accounts are created as `viewer`; an admin promotes them:
-   `update profiles set role = 'admin' where email = '…';`
+4. Disable public sign-ups in Supabase Authentication and invite approved users.
+   Login does not create accounts. New accounts start as `pending`; an admin
+   must approve them by assigning `viewer`, `operator`, or `admin` in `profiles`.
+   Bootstrap the first admin through a trusted database administrator.
 
 With a database configured the demo fixtures are no longer used, and every
 page requires sign-in (`src/proxy.ts` — Next 16's name for middleware).
+
+---
+
+## Campaign worker
+
+`GET /api/cron/campaigns` runs one bounded worker pass (up to five recipients),
+just like `npm run campaigns:worker -- --once`. It requires an exact
+`Authorization: Bearer <CRON_SECRET>` header; browser sessions are not used.
+The service-role client is created only inside the server-only route after auth.
+
+Set these **server-side** Vercel environment variables, then redeploy:
+
+- `CRON_SECRET`: a random secret of at least 32 characters. Vercel supplies the bearer header.
+- `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: never give the service key a `NEXT_PUBLIC_` prefix.
+- The selected channel's provider credentials from `.env.example`.
+- `CAMPAIGN_WORKER_ENABLED=true` only when credentials and operator-only test setup are ready. It defaults to disabled and does not claim rows while off. This flag gates Cron only; the CLI and staff **Continue sending** action remain separate delivery paths.
+
+`vercel.json` initially schedules one pass daily at 00:00 UTC (07:00 Jakarta),
+compatible with Hobby. Hobby may invoke within that hour. This processes **at
+most five recipients per day** and is not a useful bulk campaign cadence. On
+Pro/Enterprise, change the schedule to `* * * * *` for at most five per minute.
+Cron schedules run on production deployments. See [Vercel's Cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing)
+and [Cron authentication](https://vercel.com/docs/cron-jobs/manage-cron-jobs).
+
+The route has a 60-second execution limit, below the two-minute database lease.
+Overlapping calls use the existing row locks and lease tokens. Each result is
+saved before proceeding; a database failure stops the pass and returns a generic
+500. Interrupted/expired leases and ambiguous provider outcomes become `unknown`
+and are never automatically resent. Reconcile these with the provider first.
+Resend uses the stable recipient idempotency key; WhatsApp does not guarantee
+exactly-once delivery. Responses contain counters only and are not cached.
+
+For an always-on host, run `npm run campaigns:worker` under a process supervisor,
+or schedule `npm run campaigns:worker -- --once`. The CLI requires the same
+Supabase/provider settings but does not use `CRON_SECRET` or the Cron enable flag.
+Until credentials are supplied, keep Cron disabled and do not invoke delivery.
+Part 4.4 must first verify a test campaign to operator-owned destinations and its
+provider ID/audit record; customer delivery remains blocked until that passes.
 
 ---
 
