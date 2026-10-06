@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyDbError } from "@/lib/db-error";
@@ -22,6 +23,13 @@ const adminOnly = (what: string) =>
 async function isAdmin(db: SupabaseClient) {
   const { data } = await db.rpc("app_role");
   return data === "admin";
+}
+
+/** Ends the session and returns to the login page. */
+export async function signOut() {
+  const db = await createClient();
+  if (db) await db.auth.signOut();
+  redirect("/login");
 }
 
 export async function setTierPrice(tierId: string, priceIdr: number | null): Promise<ActionResult> {

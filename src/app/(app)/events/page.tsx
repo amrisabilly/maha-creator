@@ -43,7 +43,7 @@ export default async function EventsPage() {
         </p>
       ) : null}
 
-      <div className="space-y-8">
+      <div className="space-y-3">
         {events.map((e) => {
           const evTiers = tiers.filter((t) => t.event_id === e.id);
           const { buyers = 0, tickets: ticketCount = 0, revenue = 0 } = totalsByEvent.get(e.id) ?? {};

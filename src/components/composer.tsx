@@ -261,7 +261,7 @@ export function Composer({
                          placeholder={channel === "wa" ? "+62812…" : "you@mahacreators.com"} />
                 </div>
                 <button type="button" disabled={busy || current.loading || Boolean(current.error) || sentAlready || !testTo.trim()} onClick={sendTest}
-                        className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
+                        className="rounded-full border border-line min-h-10 px-5 text-xs font-medium hover:border-muted disabled:opacity-40">
                   Send test
                 </button>
                 {testMsg ? <p className="text-xs w-full">{testMsg}</p> : null}
@@ -295,7 +295,7 @@ export function Composer({
               ) : (
                 <div className="flex gap-2">
                   <button type="button" disabled={busy || current.loading || Boolean(current.error) || !recipients} onClick={() => send(true)}
-                          className="border border-line px-3 py-1.5 hover:border-ink disabled:opacity-40">
+                          className="rounded-full border border-line min-h-10 px-5 text-xs font-medium hover:border-muted disabled:opacity-40">
                     Dry run
                   </button>
                   <button type="button" disabled={busy || current.loading || Boolean(current.error) || !recipients || !confirmed}

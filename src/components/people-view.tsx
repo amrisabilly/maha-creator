@@ -53,7 +53,7 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
   const virt = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 33,
+    estimateSize: () => 44,
     overscan: 12,
   });
 
@@ -219,7 +219,7 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
                     <div
                       key={p.id}
                       role="row"
-                      className="grid absolute top-0 left-0 w-full border-b border-line hover:bg-line/40"
+                      className="grid absolute top-0 left-0 w-full border-b border-line hover:bg-sunken"
                       style={{ gridTemplateColumns: COLS, height: v.size, transform: `translateY(${v.start}px)` }}
                     >
                       <Cell>
@@ -228,7 +228,7 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
                       <Cell tnum>{p.phone_e164}</Cell>
                       <Cell right tnum>{p.age ?? "—"}</Cell>
                       <Cell right>{p.gender ?? "—"}</Cell>
-                      <Cell>{p.regency_name ?? p.province_name ?? "—"}</Cell>
+                      <Cell><span className="truncate">{p.regency_name ?? p.province_name ?? "—"}</span></Cell>
                       <Cell>
                         <span className="truncate block text-muted">
                           {p.brands.map((b) => BRAND_LABEL[b] ?? b).join(", ") || "—"}
@@ -308,7 +308,7 @@ function Cell({ children, right, tnum }: {
 }) {
   return (
     <div role="cell"
-         className={`px-4 flex items-center min-w-0 ${right ? "justify-end" : ""} ${tnum ? "tnum" : ""}`}>
+         className={`px-4 flex items-center min-w-0 overflow-hidden whitespace-nowrap ${right ? "justify-end" : ""} ${tnum ? "tnum" : ""}`}>
       {children}
     </div>
   );

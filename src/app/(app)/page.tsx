@@ -1,124 +1,156 @@
 import Link from "next/link";
-import { getEvents, getAudienceSummary, getPricingStatus, isDemo } from "@/lib/data";
+import { getEvents, getAudienceSummary, getEventTotals, getPricingStatus, isDemo } from "@/lib/data";
 import { BRAND_LABEL, BANDS, AGE_BANDS, BAND_LABEL } from "@/lib/types";
-import { DemoBanner, PageHeader, PillButton, Stat, Table, Td, Th, num, date } from "@/components/ui";
+import { DemoBanner, PageHeader, PillButton, RadialTicks, Stat, date, idr, num } from "@/components/ui";
+import { ArrowUpRightIcon, CalendarIcon, SearchIcon } from "@/components/icons";
+
+const pct = (n: number, of: number) => Math.round((n / Math.max(of, 1)) * 100);
+
+/** A label, a thin track and a count — one row of a distribution. */
+function BarRow({ label, value, max, href, tone = "bg-signal" }: {
+  label: string; value: number; max: number; href?: string; tone?: string;
+}) {
+  const body = (
+    <>
+      <span className="w-20 text-xs">{label}</span>
+      <span className="flex-1 h-1.5 rounded-full bg-sunken" aria-hidden>
+        <span className={`block h-full rounded-full ${tone}`} style={{ width: `${(value / Math.max(max, 1)) * 100}%` }} />
+      </span>
+      <span className="tnum w-12 text-right text-xs">{num(value)}</span>
+    </>
+  );
+  const cls = "flex items-center gap-3 px-3 min-h-9 rounded-full";
+  return href ? <Link href={href} className={`${cls} hover:bg-sunken`}>{body}</Link> : <div className={cls}>{body}</div>;
+}
 
 export default async function Dashboard() {
-  const [summary, events, pricing] = await Promise.all([getAudienceSummary(), getEvents(), getPricingStatus()]);
+  const [summary, events, pricing, totals] = await Promise.all([
+    getAudienceSummary(), getEvents(), getPricingStatus(), getEventTotals(),
+  ]);
 
-  const { wa, email, noAge } = summary;
+  const { wa, email, noAge, total } = summary;
   const bandCounts = BANDS.map((b) => [b, summary.facets.bands[b] ?? 0] as const);
   const ageCounts = AGE_BANDS.map((b) => [b, summary.facets.ageBands[b] ?? 0] as const);
-
-  const regions = summary.regions;
-
-  const max = Math.max(...bandCounts.map(([, n]) => n), 1);
-  const ageMax = Math.max(...ageCounts.map(([, n]) => n), 1);
+  const bandMax = Math.max(...bandCounts.map(([, n]) => n), 1);
+  const ageMax = Math.max(...ageCounts.map(([, n]) => n), noAge, 1);
+  const totalsBy = new Map(totals.map((t) => [t.event_id, t]));
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <>
-      <PageHeader title="Dashboard">
-        <PillButton href="/import">Import export →</PillButton>
+      <PageHeader title="Welcome back" eyebrow={today}>
+        <form action="/people" role="search" className="relative">
+          <SearchIcon className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+          <label htmlFor="dash-search" className="sr-only">Search people</label>
+          <input id="dash-search" name="q" type="search" placeholder="Search people…"
+                 className="!rounded-full !pl-10 !py-2.5 w-64 max-w-full" />
+        </form>
+        <PillButton href="/import">Import export</PillButton>
       </PageHeader>
       {isDemo ? <DemoBanner /> : null}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <Stat label="People" value={num(summary.total)} href="/people" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+        <Stat label="People" value={num(total)} href="/people" hint="Deduplicated across every import" />
         <Stat label="Reachable on WhatsApp" value={num(wa)} href="/people?reachable=wa"
-          hint={`${Math.round((wa / Math.max(summary.total, 1)) * 100)}% of the database`} />
+          hint={`${pct(wa, total)}% of the database`} />
         <Stat label="Reachable by email" value={num(email)} href="/people?reachable=email"
-          hint={`${Math.round((email / Math.max(summary.total, 1)) * 100)}% of the database`} />
-        <Stat label="Events" value={num(events.length)} href="/events" />
+          hint={`${pct(email, total)}% of the database`} />
+        <Stat label="Events" value={num(events.length)} href="/events"
+          hint={`${pricing.tiers_priced} of ${pricing.tiers_total} tiers priced`} />
       </div>
 
-      {!pricing.complete ? (
-        <div className="card px-4 py-3 mb-6 text-xs">
-          <span className="text-signal font-medium">Buying power is disabled.</span>{" "}
-          {pricing.tiers_priced} of {pricing.tiers_total} tiers priced —{" "}
-          <Link href="/events" className="underline">enter the missing prices</Link> to unlock scoring.
-        </div>
-      ) : null}
+      <div className="grid md:grid-cols-2 xl:grid-cols-12 gap-4 mb-4">
+        <section className="card p-5 xl:col-span-4">
+          <h2 className="text-sm font-medium mb-4">Reachability</h2>
+          <div className="flex items-center gap-6">
+            <RadialTicks value={wa / Math.max(total, 1)} center={`${pct(wa, total)}%`} caption="on WhatsApp"
+                         label={`${pct(wa, total)}% of people are reachable on WhatsApp`} />
+            <dl className="flex-1 space-y-3 text-xs">
+              {[["WhatsApp", wa, "bg-signal"], ["Email", email, "bg-muted"], ["Total people", total, "bg-line"]].map(([k, n, dot]) => (
+                <div key={k as string} className="flex items-center justify-between gap-2">
+                  <dt className="flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${dot}`} />{k}</dt>
+                  <dd className="tnum">{num(n as number)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
 
-      <div className="grid md:grid-cols-2 gap-4 mb-6">
-        <section className="card p-4">
-          <h2 className="text-xs text-muted mb-3">Buying power</h2>
-          {/* Half-priced tiers produce half-real bands, and the person page already
-              refuses to show a score until pricing is complete. Match it here. */}
+        <section className="card p-5 xl:col-span-4">
+          <h2 className="text-sm font-medium mb-3">Buying power</h2>
+          {/* Half-priced tiers produce half-real bands; the person page refuses
+              to show a score until pricing is complete, and so does this. */}
           {!pricing.complete ? (
-            <p className="text-xs text-muted">
-              Locked until every tier has a price — {pricing.tiers_priced} of{" "}
-              {pricing.tiers_total} done.{" "}
-              <Link href="/events" className="underline">Enter the missing prices</Link>.
+            <p className="text-xs text-muted leading-relaxed">
+              Locked until every tier has a price — {pricing.tiers_priced} of {pricing.tiers_total} done.{" "}
+              <Link href="/events" className="text-signal underline">Enter the missing prices</Link>.
             </p>
           ) : (
-          <div className="flex flex-col gap-1">
-            {bandCounts.map(([band, n]) => (
-              <Link key={band} href={`/people?band=${band}`}
-                 className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-line/50">
-                <span className="w-20 text-xs">{BAND_LABEL[band]}</span>
-                <span className="flex-1 h-1.5 rounded-full bg-line" aria-hidden>
-                  <span className="block h-full rounded-full bg-signal" style={{ width: `${(n / max) * 100}%` }} />
-                </span>
-                <span className="tnum w-10 text-right text-xs">{num(n)}</span>
-              </Link>
-            ))}
-          </div>
+            <div className="flex flex-col gap-0.5">
+              {bandCounts.map(([band, n]) => (
+                <BarRow key={band} label={BAND_LABEL[band]} value={n} max={bandMax} href={`/people?band=${band}`} />
+              ))}
+            </div>
           )}
         </section>
 
-        <section className="card p-4">
-          <h2 className="text-xs text-muted mb-3">Age</h2>
-          <div className="flex flex-col gap-1">
+        <section className="card p-5 md:col-span-2 xl:col-span-4">
+          <h2 className="text-sm font-medium mb-3">Age</h2>
+          <div className="flex flex-col gap-0.5">
             {ageCounts.map(([band, n]) => (
-              <Link key={band} href={`/people?age=${encodeURIComponent(band)}`}
-                 className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-line/50">
-                <span className="w-20 text-xs">{band}</span>
-                <span className="flex-1 h-1.5 rounded-full bg-line" aria-hidden>
-                  <span className="block h-full rounded-full bg-ink/30" style={{ width: `${(n / ageMax) * 100}%` }} />
-                </span>
-                <span className="tnum w-10 text-right text-xs">{num(n)}</span>
-              </Link>
+              <BarRow key={band} label={band} value={n} max={ageMax} tone="bg-muted"
+                      href={`/people?age=${encodeURIComponent(band)}`} />
             ))}
-            <div className="flex items-center gap-3 px-2 py-1.5 text-muted">
-              <span className="w-20 text-xs">Not derived</span>
-              <span className="flex-1" />
-              <span className="tnum w-10 text-right text-xs">{num(noAge)}</span>
-            </div>
+            <BarRow label="Not derived" value={noAge} max={ageMax} tone="bg-line" />
           </div>
         </section>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        <section>
-          <h2 className="text-xs text-muted mb-3">Top regions</h2>
-          <Table>
-            <tbody>
-              {regions.map(([name, n]) => (
-                <tr key={name}>
-                  <Td>{name}</Td>
-                  <Td right tnum>{num(n)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+      <div className="grid xl:grid-cols-12 gap-4">
+        <section className="card p-5 xl:col-span-7">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-medium">Events</h2>
+            <Link href="/events" className="text-xs text-muted hover:text-ink">All events</Link>
+          </div>
+          <ul className="flex flex-col">
+            {events.map((e) => {
+              const t = totalsBy.get(e.id);
+              return (
+                <li key={e.id}>
+                  <Link href={`/events/${e.id}`}
+                        className="group flex items-center gap-4 px-2 py-2.5 -mx-2 rounded-2xl hover:bg-sunken">
+                    <span className="w-10 h-10 shrink-0 rounded-full border border-line flex items-center justify-center text-muted">
+                      <CalendarIcon className="w-[18px] h-[18px]" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{e.name}</span>
+                      <span className="block text-xs text-muted truncate">
+                        {BRAND_LABEL[e.brand] ?? e.brand} · {date(e.event_date)}
+                      </span>
+                    </span>
+                    <span className="text-right shrink-0">
+                      <span className="block tnum">{num(t?.buyers ?? 0)} <span className="text-xs text-muted">buyers</span></span>
+                      <span className="block text-xs text-signal tnum">{idr(t?.revenue ?? 0)}</span>
+                    </span>
+                    <ArrowUpRightIcon className="w-4 h-4 text-muted group-hover:text-ink shrink-0" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
-        <section>
-          <h2 className="text-xs text-muted mb-3">Events</h2>
-          <Table>
-            <thead>
-              <tr><Th>Event</Th><Th>Brand</Th><Th right>Date</Th></tr>
-            </thead>
-            <tbody>
-              {events.map((e) => (
-                <tr key={e.id}>
-                  <Td><Link className="underline" href={`/events/${e.id}`}>{e.name}</Link></Td>
-                  <Td>{BRAND_LABEL[e.brand] ?? e.brand}</Td>
-                  <Td right tnum>{date(e.event_date)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+        <section className="card p-5 xl:col-span-5">
+          <h2 className="text-sm font-medium mb-3">Top regions</h2>
+          <ol className="flex flex-col gap-0.5">
+            {summary.regions.map(([name, n], i) => (
+              <li key={name} className="flex items-center gap-3 px-1 min-h-9">
+                <span className="w-6 text-xs text-muted tnum">{String(i + 1).padStart(2, "0")}</span>
+                <span className="flex-1 truncate">{name}</span>
+                <span className="tnum text-xs">{num(n)}</span>
+              </li>
+            ))}
+          </ol>
         </section>
       </div>
     </>

@@ -12,7 +12,7 @@ export default async function CampaignsPage() {
   return (
     <>
       <PageHeader title="Campaigns">
-        <Link href="/campaigns/new" className="border border-ink px-3 py-1.5 text-ink hover:bg-ink hover:text-paper">
+        <Link href="/campaigns/new" className="inline-flex items-center rounded-full min-h-10 px-5 text-xs font-medium bg-ink text-paper hover:bg-ink/85">
           New campaign
         </Link>
       </PageHeader>

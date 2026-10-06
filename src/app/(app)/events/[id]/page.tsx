@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getEventAnalysis, isDemo } from "@/lib/data";
 import { BRAND_LABEL } from "@/lib/types";
-import { DemoBanner, PageHeader, PillButton, Stat, Table, Td, Th, date, idr, num } from "@/components/ui";
+import { DemoBanner, LineChart, PageHeader, PillButton, Stat, Table, Td, Th, date, idr, idrShort, num } from "@/components/ui";
 
 const pct = (n: number, of: number) => `${Math.round((n / Math.max(of, 1)) * 100)}%`;
 const GENDER_LABEL: Record<string, string> = { F: "Women", M: "Men", Unknown: "Not derived" };
@@ -16,9 +16,9 @@ function Bars({ rows, tone = "bg-signal", labelWidth = "w-36" }: {
   return (
     <div className="flex flex-col gap-1">
       {rows.map((r) => (
-        <div key={r.label} className="flex items-center gap-3 px-2 py-1.5">
+        <div key={r.label} className="flex items-center gap-3 px-2 min-h-8">
           <span className={`${labelWidth} text-xs truncate`} title={r.label}>{r.label}</span>
-          <span className="flex-1 h-1.5 rounded-full bg-line" aria-hidden>
+          <span className="flex-1 h-1.5 rounded-full bg-sunken" aria-hidden>
             <span className={`block h-full rounded-full ${tone}`} style={{ width: `${(r.value / max) * 100}%` }} />
           </span>
           <span className="tnum w-12 text-right text-xs">{num(r.value)}</span>
@@ -31,7 +31,7 @@ function Bars({ rows, tone = "bg-signal", labelWidth = "w-36" }: {
 function Card({ title, children, note }: { title: string; children: React.ReactNode; note?: React.ReactNode }) {
   return (
     <section className="card p-4">
-      <h2 className="text-xs text-muted mb-3">{title}</h2>
+      <h2 className="text-sm font-medium mb-3">{title}</h2>
       {children}
       {note ? <p className="text-xs text-muted mt-3">{note}</p> : null}
     </section>
@@ -45,15 +45,15 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
   const { event, analysis: a } = found;
   const { totals, audience } = a;
   const campaignFilter = encodeURIComponent(JSON.stringify({ events: [event.id] }));
-  const weeklyMax = Math.max(...a.weekly.map((w) => w.tickets), 1);
 
   return (
     <>
-      <p className="text-xs mb-2"><Link href="/events" className="text-muted underline">← Events</Link></p>
-      <PageHeader title={event.name}>
-        <span className="text-xs">
+      <PageHeader title={event.name} eyebrow={
+        <>
+          <Link href="/events" className="hover:text-ink">Events</Link> /{" "}
           {BRAND_LABEL[event.brand] ?? event.brand}{event.city ? ` · ${event.city}` : ""} · {date(event.event_date)}
-        </span>
+        </>
+      }>
         <PillButton href={`/campaigns/new?filter=${campaignFilter}`}>Campaign to buyers →</PillButton>
       </PageHeader>
       {isDemo ? <DemoBanner /> : null}
@@ -63,10 +63,10 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
         <Stat label="Tickets" value={num(totals.tickets)}
           hint={`${totals.ticketsPerOrder.toFixed(1)} per order · ${num(totals.orders)} orders`
             + (totals.cancelledOrders ? ` · ${num(totals.cancelledOrders)} cancelled` : "")} />
-        <Stat label="Revenue" value={idr(totals.revenue)}
+        <Stat label="Revenue" value={idrShort(totals.revenue)}
           hint={totals.unpricedTickets
-            ? `Understated: ${num(totals.unpricedTickets)} tickets are in unpriced tiers`
-            : totals.buyers ? `${idr(totals.revenue / totals.buyers)} per buyer` : undefined} />
+            ? `${idr(totals.revenue)} — understated: ${num(totals.unpricedTickets)} tickets are in unpriced tiers`
+            : `${idr(totals.revenue)}${totals.buyers ? ` · ${idr(totals.revenue / totals.buyers)} per buyer` : ""}`} />
         <Stat label="Returning buyers" value={num(audience.returning)}
           hint={`${pct(audience.returning, totals.buyers)} bought an earlier event · ${num(audience.newBuyers)} new`} />
       </div>
@@ -78,7 +78,7 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
       ) : null}
 
       <section className="mb-6">
-        <h2 className="text-xs text-muted mb-3">Sales by tier</h2>
+        <h2 className="text-sm font-medium mb-3">Sales by tier</h2>
         <Table>
           <thead>
             <tr><Th>Tier</Th><Th right>Price</Th><Th right>Tickets</Th><Th right>Buyers</Th><Th right>Revenue</Th><Th right>Share</Th></tr>
@@ -109,20 +109,10 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
         </Card>
         <Card title="Tickets per week">
           {a.weekly.length ? (
-            <>
-              <div className="flex items-end gap-px h-32" role="img"
-                   aria-label={`Weekly ticket sales from ${a.weekly[0].week} to ${a.weekly.at(-1)!.week}`}>
-                {a.weekly.map((w) => (
-                  <span key={w.week} title={`Week of ${date(w.week)}: ${num(w.tickets)} tickets`}
-                        className="flex-1 bg-signal/80 rounded-t-sm min-h-px"
-                        style={{ height: `${(w.tickets / weeklyMax) * 100}%` }} />
-                ))}
-              </div>
-              <div className="flex justify-between text-xs text-muted mt-2 tnum">
-                <span>{date(a.weekly[0].week)}</span>
-                <span>{date(a.weekly.at(-1)!.week)}</span>
-              </div>
-            </>
+            <LineChart
+              points={a.weekly.map((w) => ({
+                x: new Date(w.week).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), y: w.tickets }))}
+              label={`Tickets sold per week, ${a.weekly.length} weeks from ${date(a.weekly[0].week)}`} />
           ) : <p className="text-xs text-muted">No sales yet.</p>}
         </Card>
       </div>
@@ -146,7 +136,7 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
 
       <div className="grid md:grid-cols-2 gap-4 mb-6">
         <section>
-          <h2 className="text-xs text-muted mb-3">Top regions</h2>
+          <h2 className="text-sm font-medium mb-3">Top regions</h2>
           <Table>
             <tbody>
               {audience.provinces.map((p) => (
@@ -156,7 +146,7 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
           </Table>
         </section>
         <section>
-          <h2 className="text-xs text-muted mb-3">Buyers who also bought</h2>
+          <h2 className="text-sm font-medium mb-3">Buyers who also bought</h2>
           {audience.overlap.length ? (
             <Table>
               <thead><tr><Th>Event</Th><Th right>Date</Th><Th right>Shared buyers</Th></tr></thead>

@@ -75,7 +75,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           {on.length ? (
             <ul className="flex flex-wrap gap-1">
               {on.map((s) => (
-                <li key={s} className="border border-line px-1.5 py-0.5 text-xs">{SEGMENT_LABEL[s]}</li>
+                <li key={s} className="border border-line rounded-full px-2.5 py-1 text-xs">{SEGMENT_LABEL[s]}</li>
               ))}
             </ul>
           ) : <p className="text-muted text-xs">No segments yet.</p>}
@@ -107,7 +107,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                         <span className="text-muted"> /{weight}</span>
                       </dt>
                       <dd className="tnum text-xs">{(v * weight).toFixed(1)}</dd>
-                      <div className="col-span-2 h-1 rounded-full bg-line mt-1" aria-hidden>
+                      <div className="col-span-2 h-1 rounded-full bg-sunken mt-1" aria-hidden>
                         <span className="block h-full rounded-full bg-signal" style={{ width: `${v * 100}%` }} />
                       </div>
                     </div>

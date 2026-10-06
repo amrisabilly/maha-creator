@@ -23,7 +23,7 @@ export function TierPrices({ tiers }: { tiers: TierRow[] }) {
   }
 
   return (
-    <div className="card overflow-hidden">
+    <div className="rounded-2xl border border-line overflow-hidden">
       {error ? <p className="text-danger text-xs px-4 pt-3">{error}</p> : null}
       <table className="w-full border-collapse">
         <thead>

@@ -22,7 +22,7 @@ export function CampaignProgress({ campaignId }: { campaignId: string }) {
     finally { setBusy(false); }
   }
   return <div className="my-4 text-xs">
-    <button type="button" onClick={process} disabled={busy} className="border border-line px-3 py-1.5 disabled:opacity-40">
+    <button type="button" onClick={process} disabled={busy} className="rounded-full border border-line min-h-10 px-5 text-xs font-medium hover:border-muted disabled:opacity-40">
       {busy ? "Sending…" : "Continue sending"}
     </button>
     {error ? <p className="text-danger mt-2">{error}</p> : null}

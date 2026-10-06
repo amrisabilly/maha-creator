@@ -110,8 +110,8 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
     <details ref={detailsRef} className="relative shrink-0">
       <summary
         aria-label={`Actions for ${event.name}`}
-        className="list-none cursor-pointer w-7 h-7 flex items-center justify-center rounded-md
-                   text-muted leading-none hover:bg-line/60 hover:text-ink"
+        className="list-none cursor-pointer w-9 h-9 flex items-center justify-center rounded-full border border-line
+                   text-muted leading-none hover:bg-sunken hover:text-ink"
       >
         ⋯
       </summary>
@@ -119,7 +119,7 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
         {canEdit ? <button
           type="button"
           onClick={() => { if (detailsRef.current) detailsRef.current.open = false; setEditing(true); }}
-          className="block w-full text-left px-2 py-1.5 rounded-md hover:bg-line/60"
+          className="block w-full text-left px-2 py-1.5 rounded-xl hover:bg-sunken"
         >
           Edit
         </button> : null}
@@ -133,7 +133,7 @@ export function EventActions({ event, brands, canEdit = false, canDelete = false
             if (res.ok) setImpact(res.impact);
             else setError(res.error);
           }}
-          className="block w-full text-left px-2 py-1.5 rounded-md text-danger hover:bg-danger/10"
+          className="block w-full text-left px-2 py-1.5 rounded-xl text-danger hover:bg-danger/10"
         >
           Delete
         </button> : null}

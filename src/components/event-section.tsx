@@ -15,8 +15,8 @@ export function EventSection({ title, meta, actions, children }: {
   const [open, setOpen] = useState(false);
 
   return (
-    <section>
-      <div className="flex items-start justify-between gap-4 border-b border-line pb-2 mb-2">
+    <section className="card px-5 py-4">
+      <div className="flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => setOpen(!open)}
@@ -36,7 +36,7 @@ export function EventSection({ title, meta, actions, children }: {
           {actions}
         </div>
       </div>
-      {open ? children : null}
+      {open ? <div className="mt-4">{children}</div> : null}
     </section>
   );
 }

@@ -48,7 +48,7 @@ export function LoginForm() {
         <input id="email" type="email" required value={email}
                onChange={(e) => setEmail(e.target.value)} className="mb-3" />
         <button type="submit" disabled={busy}
-                className="border border-ink px-3 py-1.5 w-full hover:bg-ink hover:text-paper disabled:opacity-40">
+                className="rounded-full min-h-11 px-5 w-full bg-ink text-paper font-medium hover:bg-ink/85 disabled:opacity-40">
           {busy ? "Sending…" : "Email me a sign-in link"}
         </button>
         {error ? <p className="text-signal text-xs mt-2">{error}</p> : null}
@@ -69,7 +69,7 @@ export function LoginForm() {
       <input id="password" type="password" required value={password} autoComplete="current-password"
              onChange={(e) => setPassword(e.target.value)} className="mb-3" />
       <button type="submit" disabled={busy}
-              className="border border-ink px-3 py-1.5 w-full hover:bg-ink hover:text-paper disabled:opacity-40">
+              className="rounded-full min-h-11 px-5 w-full bg-ink text-paper font-medium hover:bg-ink/85 disabled:opacity-40">
         {busy ? "Signing in…" : "Sign in"}
       </button>
       {error ? <p className="text-signal text-xs mt-2">{error}</p> : null}
