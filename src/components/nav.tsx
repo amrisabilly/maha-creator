@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/actions";
 import {
-  CalendarIcon, HomeIcon, LogoutIcon, MenuIcon, MoonIcon, PeopleIcon, SendIcon, SettingsIcon, SunIcon, UploadIcon,
+  CalendarIcon, HomeIcon, LogoutIcon, MenuIcon, PeopleIcon, SendIcon, SettingsIcon, ThemeIcon, UploadIcon,
 } from "@/components/icons";
 
 const LINKS = [
@@ -68,11 +68,11 @@ function useTheme() {
 }
 
 export function RailFooter() {
-  const { theme, toggle, label } = useTheme();
+  const { toggle, label } = useTheme();
   return (
     <div className="flex flex-col items-center gap-3">
       <button type="button" onClick={toggle} aria-label={label} className={`${circle} ${idle}`}>
-        {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+        <ThemeIcon />
         <span className="rail-tip" aria-hidden="true">{label}</span>
       </button>
       <form action={signOut}>
@@ -114,7 +114,7 @@ export function MobileNav() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const { theme, toggle, label } = useTheme();
+  const { toggle, label } = useTheme();
 
   useEffect(() => {
     if (!open) return;
@@ -161,7 +161,7 @@ export function MobileNav() {
             <div className="mt-auto px-3 pt-4 flex flex-col gap-1">
               <button type="button" onClick={toggle}
                       className="flex items-center gap-3 px-3 min-h-11 rounded-full text-sm text-muted hover:bg-sunken hover:text-ink">
-                {theme === "dark" ? <SunIcon className="w-[18px] h-[18px]" /> : <MoonIcon className="w-[18px] h-[18px]" />}
+                <ThemeIcon className="w-[18px] h-[18px]" />
                 {label}
               </button>
               <form action={signOut}>

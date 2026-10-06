@@ -29,15 +29,11 @@ export const SendIcon = (p: IconProps) => (
   <Svg {...p}><path d="M20.5 3.5 10 14" /><path d="m20.5 3.5-6.5 17-4-6.5-6.5-4z" /></Svg>
 );
 export const SettingsIcon = (p: IconProps) => (
-  <Svg {...p}><circle cx="12" cy="12" r="3" />
-    <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></Svg>
+  <Svg {...p}><path d="M9.45,5.48 L10.35,2.75 L13.65,2.75 L14.55,5.48 L14.81,5.59 L17.37,4.29 L19.71,6.63 L18.41,9.19 L18.52,9.45 L21.25,10.35 L21.25,13.65 L18.52,14.55 L18.41,14.81 L19.71,17.37 L17.37,19.71 L14.81,18.41 L14.55,18.52 L13.65,21.25 L10.35,21.25 L9.45,18.52 L9.19,18.41 L6.63,19.71 L4.29,17.37 L5.59,14.81 L5.48,14.55 L2.75,13.65 L2.75,10.35 L5.48,9.45 L5.59,9.19 L4.29,6.63 L6.63,4.29 L9.19,5.59Z" /><circle cx="12" cy="12" r="3" /></Svg>
 );
-export const SunIcon = (p: IconProps) => (
-  <Svg {...p}><circle cx="12" cy="12" r="4" />
-    <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></Svg>
-);
-export const MoonIcon = (p: IconProps) => (
-  <Svg {...p}><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" /></Svg>
+/** Light/dark appearance: a circle half filled. */
+export const ThemeIcon = (p: IconProps) => (
+  <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" /></Svg>
 );
 export const LogoutIcon = (p: IconProps) => (
   <Svg {...p}><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14" /><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15" /></Svg>

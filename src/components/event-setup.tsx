@@ -100,7 +100,7 @@ function Row({ name, meta, canEdit, onRename, onDelete, deleteNote, bare }: {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
   const [confirming, setConfirming] = useState(false);
-  const cls = `flex items-center gap-2 min-h-10 text-sm ${bare ? "" : "border-b border-line last:border-0"}`;
+  const cls = `flex items-center gap-2 min-h-12 py-1.5 text-sm ${bare ? "" : "border-b border-line last:border-0"}`;
 
   if (editing) {
     return (
@@ -114,8 +114,10 @@ function Row({ name, meta, canEdit, onRename, onDelete, deleteNote, bare }: {
   }
   return (
     <div className={cls}>
-      <span className="flex-1 min-w-0 break-words">{name}</span>
-      <span className="text-xs text-muted tnum whitespace-nowrap">{meta}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block break-words">{name}</span>
+        <span className="block text-xs text-muted tnum">{meta}</span>
+      </span>
       {canEdit ? (
         confirming ? (
           <span className="flex items-center gap-2 text-xs whitespace-nowrap">
