@@ -14,7 +14,7 @@ const NEW = "__new__";
  */
 export function EventForm({ events, setup, event, onSaved, onCancel }: {
   events: EventRow[];
-  setup: Pick<EventSetup, "categories" | "cities">;
+  setup: Pick<EventSetup, "categories" | "cities" | "types">;
   event?: EventRow;
   onSaved: (event: EventRow) => void;
   onCancel?: () => void;
@@ -41,6 +41,12 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
   };
   const blur = (k: keyof EventInput) => () => setTouched({ ...touched, [k]: true });
   const label = newBrand ? v.brand_label.trim() : setup.categories.find((c) => c.key === v.brand)?.label;
+  // Types belong to the series: start from what the chosen series already has.
+  const seriesTypes = newBrand ? [] : setup.categories.find((c) => c.key === v.brand)?.typeIds ?? [];
+  const [typeIds, setTypeIds] = useState<string[] | null>(null);
+  const chosenTypes = typeIds ?? seriesTypes;
+  const toggleType = (id: string) =>
+    setTypeIds(chosenTypes.includes(id) ? chosenTypes.filter((t) => t !== id) : [...chosenTypes, id]);
 
   function submit(form: FormData) {
     setTouched({ brand: true, name: true, event_date: true, end_date: true, city: true, edition: true });
@@ -68,7 +74,7 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
           </span>
         ) : (
           <select id="ev-brand" name="brand" value={v.brand} onBlur={blur("brand")} aria-invalid={!!shown("brand")}
-                  onChange={(e) => e.target.value === NEW ? setNewBrand(true) : set("brand")(e)}>
+                  onChange={(e) => { setTypeIds(null); if (e.target.value === NEW) setNewBrand(true); else set("brand")(e); }}>
             <option value="" disabled>Choose a category</option>
             {setup.categories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
             <option value={NEW}>New category…</option>
@@ -97,6 +103,35 @@ export function EventForm({ events, setup, event, onSaved, onCancel }: {
         <input id="ev-end" name="end_date" type="date" value={v.end_date} min={v.event_date || undefined}
                onChange={set("end_date")} onBlur={blur("end_date")} aria-invalid={!!shown("end_date")} />
       </Field>
+
+      <div className="sm:col-span-2">
+        <span className="block text-xs text-muted mb-1.5" id="ev-types-label">Event type</span>
+        {setup.types.length ? (
+          <>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="ev-types-label">
+              {setup.types.map((t) => {
+                const on = chosenTypes.includes(t.id);
+                return (
+                  <button key={t.id} type="button" aria-pressed={on} onClick={() => toggleType(t.id)}
+                          className={`rounded-full px-3 min-h-9 text-xs border transition-colors ${on
+                            ? "bg-signal text-on-signal border-signal" : "border-line text-muted hover:border-muted"}`}>
+                    {t.name}
+                  </button>
+                );
+              })}
+            </div>
+            {/* Only sent when changed, so an edit that doesn't touch types never rewrites them. */}
+            {typeIds ? <input type="hidden" name="type_ids" value={JSON.stringify(typeIds)} /> : null}
+            <p className="text-xs text-muted mt-1.5">
+              Applies to every edition of {label || "this series"}. Pick as many as fit.
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-muted">
+            No event types yet — <a href="/settings#event-setup" className="text-signal underline">create them in Settings</a>.
+          </p>
+        )}
+      </div>
 
       <h3 className="sm:col-span-2 text-xs font-medium -mb-2 mt-1">Where</h3>
 

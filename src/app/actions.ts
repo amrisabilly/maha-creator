@@ -97,7 +97,23 @@ async function saveEvent(id: string | null, form: FormData): Promise<EventSaveRe
       fields: { name: "An event with this name already exists in this category." } };
     return { ok: false, error: friendlyDbError(saved.error).message };
   }
-  for (const path of ["/events", "/import", "/people", "/"]) revalidatePath(path);
+  // Event types belong to the series; the form sends them only when changed.
+  const rawTypes = form.get("type_ids");
+  if (typeof rawTypes === "string") {
+    let typeIds: string[];
+    try { typeIds = JSON.parse(rawTypes); } catch { return { ok: false, error: "Invalid event types." }; }
+    if (!Array.isArray(typeIds) || typeIds.some((t) => typeof t !== "string")) return { ok: false, error: "Invalid event types." };
+    if (!(await isAdmin(db))) {
+      return { ok: false, error: "The event was saved, but only an admin can change a series' event types." };
+    }
+    const cleared = await db.from("category_types").delete().eq("category_key", v.brand);
+    if (cleared.error) return { ok: false, error: friendlyDbError(cleared.error).message };
+    if (typeIds.length) {
+      const added = await db.from("category_types").insert([...new Set(typeIds)].map((type_id) => ({ category_key: v.brand, type_id })));
+      if (added.error) return { ok: false, error: friendlyDbError(added.error).message };
+    }
+  }
+  for (const path of ["/events", "/import", "/people", "/", "/settings"]) revalidatePath(path);
   return { ok: true, event: saved.data as EventRow };
 }
 
