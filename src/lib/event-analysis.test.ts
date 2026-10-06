@@ -102,3 +102,10 @@ test("weekly sales start on Monday and keep empty weeks", () => {
     { week: "2025-10-13", tickets: 1 },
   ]);
 });
+
+test("buyers count who ordered; the audience also counts companions holding a ticket", () => {
+  const companion = person("p9", { event_ids: ["e2"] });  // holds a ticket on p1's order, ordered nothing
+  const a = analyzeEvent(input({ buyers: [...input().buyers, companion] }));
+  assert.equal(a.totals.buyers, 2);
+  assert.equal(a.totals.audience, 3);
+});

@@ -37,6 +37,8 @@ export type PlannedTicket = {
   tier_raw_label: string | null;
   session_name: string | null;
   merch_size: string | null;
+  /** The phone on this ticket's row: on a group order, often a companion's, not the buyer's. */
+  holder_phone: string;
 };
 
 export type PlannedTier = { raw_label: string; display_name: string };
@@ -157,6 +159,7 @@ export function planImport(parsed: ParsedFile, salt: string, now = new Date()): 
       tier_raw_label: tier?.rawLabel ?? null,
       session_name: tier?.sessionName ?? preamble.sessionName,
       merch_size: row.merchSize,
+      holder_phone: phone,
     });
   }
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getEventAnalysis, isDemo } from "@/lib/data";
-import { BRAND_LABEL } from "@/lib/types";
+import { brandLabel } from "@/lib/types";
 import { DemoBanner, LineChart, PageHeader, PillButton, Stat, Table, Td, Th, date, idr, idrShort, num } from "@/components/ui";
 
 const pct = (n: number, of: number) => `${Math.round((n / Math.max(of, 1)) * 100)}%`;
@@ -51,7 +51,7 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
       <PageHeader title={event.name} eyebrow={
         <>
           <Link href="/events" className="hover:text-ink">Events</Link> /{" "}
-          {BRAND_LABEL[event.brand] ?? event.brand}{event.city ? ` · ${event.city}` : ""} · {date(event.event_date)}
+          {brandLabel(event.brand)}{event.city ? ` · ${event.city}` : ""} · {date(event.event_date)}
         </>
       }>
         <PillButton href={`/campaigns/new?filter=${campaignFilter}`}>Campaign to buyers →</PillButton>
@@ -59,7 +59,10 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
       {isDemo ? <DemoBanner /> : null}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <Stat label="Buyers" value={num(totals.buyers)} href={`/people?event=${event.id}`} />
+        <Stat label="Buyers" value={num(totals.buyers)} href={`/people?event=${event.id}`}
+          hint={totals.audience > totals.buyers
+            ? `+${num(totals.audience - totals.buyers)} companions on group orders · ${num(totals.audience)} people in all`
+            : "Placed an order"} />
         <Stat label="Tickets" value={num(totals.tickets)}
           hint={`${totals.ticketsPerOrder.toFixed(1)} per order · ${num(totals.orders)} orders`
             + (totals.cancelledOrders ? ` · ${num(totals.cancelledOrders)} cancelled` : "")} />
@@ -67,8 +70,8 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
           hint={totals.unpricedTickets
             ? `${idr(totals.revenue)} — understated: ${num(totals.unpricedTickets)} tickets are in unpriced tiers`
             : `${idr(totals.revenue)}${totals.buyers ? ` · ${idr(totals.revenue / totals.buyers)} per buyer` : ""}`} />
-        <Stat label="Returning buyers" value={num(audience.returning)}
-          hint={`${pct(audience.returning, totals.buyers)} bought an earlier event · ${num(audience.newBuyers)} new`} />
+        <Stat label="Returning" value={num(audience.returning)}
+          hint={`${pct(audience.returning, totals.audience)} came to an earlier event · ${num(audience.newBuyers)} new`} />
       </div>
 
       {totals.tickets === 0 ? (
@@ -155,7 +158,7 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
                   <tr key={e.id}>
                     <Td><Link href={`/events/${e.id}`} className="underline">{e.name}</Link></Td>
                     <Td right tnum>{date(e.date)}</Td>
-                    <Td right tnum>{num(e.buyers)} <span className="text-muted">({pct(e.buyers, totals.buyers)})</span></Td>
+                    <Td right tnum>{num(e.buyers)} <span className="text-muted">({pct(e.buyers, totals.audience)})</span></Td>
                   </tr>
                 ))}
               </tbody>
@@ -166,9 +169,9 @@ export default async function EventAnalysisPage({ params }: { params: Promise<{ 
 
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Reachable on WhatsApp" value={num(audience.reachableWa)}
-          hint={`${pct(audience.reachableWa, totals.buyers)} of buyers`} href={`/people?event=${event.id}&reachable=wa`} />
+          hint={`${pct(audience.reachableWa, totals.audience)} of this event's people`} href={`/people?event=${event.id}&reachable=wa`} />
         <Stat label="Reachable by email" value={num(audience.reachableEmail)}
-          hint={`${pct(audience.reachableEmail, totals.buyers)} of buyers`} href={`/people?event=${event.id}&reachable=email`} />
+          hint={`${pct(audience.reachableEmail, totals.audience)} of this event's people`} href={`/people?event=${event.id}&reachable=email`} />
       </div>
     </>
   );

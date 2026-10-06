@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { getEvents, getAudienceSummary, getEventTotals, getPricingStatus, isDemo } from "@/lib/data";
-import { BRAND_LABEL, BANDS, AGE_BANDS, BAND_LABEL } from "@/lib/types";
+import { getDataHealth, getEvents, getAudienceSummary, getEventTotals, getPricingStatus, isDemo } from "@/lib/data";
+import { DataHealthPanel } from "@/components/data-health";
+import { brandLabel, BANDS, AGE_BANDS, BAND_LABEL } from "@/lib/types";
 import { DemoBanner, PageHeader, PillButton, RadialTicks, Stat, date, idr, num } from "@/components/ui";
 import { ArrowUpRightIcon, CalendarIcon, SearchIcon } from "@/components/icons";
 
@@ -24,8 +25,8 @@ function BarRow({ label, value, max, href, tone = "bg-signal" }: {
 }
 
 export default async function Dashboard() {
-  const [summary, events, pricing, totals] = await Promise.all([
-    getAudienceSummary(), getEvents(), getPricingStatus(), getEventTotals(),
+  const [summary, events, pricing, totals, health] = await Promise.all([
+    getAudienceSummary(), getEvents(), getPricingStatus(), getEventTotals(), getDataHealth(),
   ]);
 
   const { wa, email, noAge, total } = summary;
@@ -58,6 +59,8 @@ export default async function Dashboard() {
         <Stat label="Events" value={num(events.length)} href="/events"
           hint={`${pricing.tiers_priced} of ${pricing.tiers_total} tiers priced`} />
       </div>
+
+      <DataHealthPanel health={health} />
 
       <div className="grid md:grid-cols-2 xl:grid-cols-12 gap-4 mb-4">
         <section className="card p-5 xl:col-span-4">
@@ -125,7 +128,7 @@ export default async function Dashboard() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{e.name}</span>
                       <span className="block text-xs text-muted truncate">
-                        {BRAND_LABEL[e.brand] ?? e.brand} · {date(e.event_date)}
+                        {brandLabel(e.brand)} · {date(e.event_date)}
                       </span>
                     </span>
                     <span className="text-right shrink-0">

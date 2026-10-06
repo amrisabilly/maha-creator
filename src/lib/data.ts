@@ -169,3 +169,31 @@ export async function getEventTotals() {
       revenue:tickets.reduce((n,t)=>n+(demo.tiers.find((tier)=>tier.id === t.tier_id)?.price_idr ?? 0),0) };
   });
 }
+
+export type DataHealth = {
+  people: number;
+  unpricedTiers: { eventId: string; event: string; tiers: number; tickets: number }[];
+  unlinkedPeople: number;
+  unlinkedFiles: string[];
+  needsReview: number;
+  eventsMissingCity: { eventId: string; event: string }[];
+  eventsWithoutSales: { eventId: string; event: string }[];
+  noDemographics: number;
+};
+
+/** What currently makes a figure incomplete. Demo data is generated whole, so it only has pricing gaps. */
+export async function getDataHealth(): Promise<DataHealth> {
+  const db = await createClient();
+  if (db) {
+    const { data, error } = await db.rpc("data_health");
+    if (error) throw error;
+    return data as DataHealth;
+  }
+  const unpriced = demo.events.map((e) => {
+    const tiers = demo.tiers.filter((t) => t.event_id === e.id && t.price_idr == null);
+    const ids = new Set(tiers.map((t) => t.id));
+    return { eventId: e.id, event: e.name, tiers: tiers.length, tickets: demo.tickets.filter((t) => t.tier_id && ids.has(t.tier_id)).length };
+  }).filter((x) => x.tickets > 0);
+  return { people: demo.people.length, unpricedTiers: unpriced, unlinkedPeople: 0, unlinkedFiles: [], needsReview: 0,
+    eventsMissingCity: [], eventsWithoutSales: [], noDemographics: demo.people.filter((p) => !p.dob).length };
+}

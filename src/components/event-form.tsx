@@ -1,7 +1,9 @@
 "use client";
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { createEvent, updateEvent } from "@/app/actions";
-import type { EventRow } from "@/lib/types";
+import { brandLabel, type EventRow } from "@/lib/types";
+
+const NEW = "__new__";
 
 /**
  * Create/edit event form (PRD §10.2: "Map the file to an existing event or
@@ -15,7 +17,7 @@ export function EventForm({ brands, event, onSaved, onCancel }: {
   onSaved: (event: { id: string; name: string }) => void;
   onCancel?: () => void;
 }) {
-  const listId = useId();
+  const [newBrand, setNewBrand] = useState(brands.length === 0);
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -35,12 +37,27 @@ export function EventForm({ brands, event, onSaved, onCancel }: {
                defaultValue={event?.name} />
       </Field>
 
-      <Field label="Category" htmlFor="ev-brand" hint="e.g. Carnaval of Screams, Get Real, Combat series — a new one needs no setup">
-        <input id="ev-brand" name="brand" required list={listId} placeholder="carnaval_of_screams"
-               defaultValue={event?.brand} />
-        <datalist id={listId}>
-          {brands.map((b) => <option key={b} value={b} />)}
-        </datalist>
+      <Field label="Category" htmlFor="ev-brand"
+             hint={newBrand ? "Use the same spelling every time — events are grouped by it." : undefined}>
+        {/* A picked list, not free text: a typo here ("canaval of scream") quietly
+            splits one brand into two and breaks every brand-level number. */}
+        {newBrand ? (
+          <span className="flex gap-2">
+            <input id="ev-brand" name="brand_label" required autoFocus placeholder="Get Real" />
+            {brands.length ? (
+              <button type="button" onClick={() => setNewBrand(false)} className="text-xs text-muted underline whitespace-nowrap">
+                Pick existing
+              </button>
+            ) : null}
+          </span>
+        ) : (
+          <select id="ev-brand" name="brand" required defaultValue={event?.brand ?? ""}
+                  onChange={(e) => { if (e.target.value === NEW) setNewBrand(true); }}>
+            <option value="" disabled>Choose a category</option>
+            {brands.map((b) => <option key={b} value={b}>{brandLabel(b)}</option>)}
+            <option value={NEW}>New category…</option>
+          </select>
+        )}
       </Field>
 
       <Field label="Year / edition" htmlFor="ev-edition" hint="optional — free text, e.g. 2026 or 2026-03">

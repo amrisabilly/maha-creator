@@ -11,7 +11,7 @@ export type EventAnalysisInput = {
   tickets: TicketRow[];
   tiers: TierRow[];
   sessions: { id: string; name: string }[];
-  /** People with an active order for this event. */
+  /** This event's audience: people with an active order, plus companions holding one of its tickets. */
   buyers: Person[];
 };
 
@@ -78,7 +78,9 @@ export function analyzeEvent(input: EventAnalysisInput) {
 
   return {
     totals: {
-      buyers: buyers.length,
+      // Placed an order; the audience below also counts companions on group orders.
+      buyers: new Set(active.map((o) => o.person_id)).size,
+      audience: buyers.length,
       orders: active.length,
       cancelledOrders: input.orders.length - active.length,
       tickets: tickets.length,

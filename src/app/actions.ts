@@ -51,12 +51,23 @@ export type EventResult =
   | { ok: false; error: string };
 
 /** Brand is free text on purpose (PRD §7.1): a new category needs no code change. */
+/**
+ * Category key from the form: an existing key as picked, or a new category's
+ * name turned into one ("Get Real" → "get_real") so spacing and case can't
+ * split a brand in two.
+ */
+function brandKey(form: FormData) {
+  const label = String(form.get("brand_label") ?? "").trim();
+  const raw = label || String(form.get("brand") ?? "").trim();
+  return raw.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
 export async function createEvent(form: FormData): Promise<EventResult> {
   const db = await createClient();
   if (!db) return { ok: false, error: NO_DB };
 
   const name = String(form.get("name") ?? "").trim();
-  const brand = String(form.get("brand") ?? "").trim();
+  const brand = brandKey(form);
   const event_date = String(form.get("event_date") ?? "").trim();
   if (!name) return { ok: false, error: "Give the event a name." };
   if (!brand) return { ok: false, error: "Give the event a category." };
@@ -87,7 +98,7 @@ export async function updateEvent(id: string, form: FormData): Promise<EventResu
   if (!db) return { ok: false, error: NO_DB };
 
   const name = String(form.get("name") ?? "").trim();
-  const brand = String(form.get("brand") ?? "").trim();
+  const brand = brandKey(form);
   const event_date = String(form.get("event_date") ?? "").trim();
   if (!name) return { ok: false, error: "Give the event a name." };
   if (!brand) return { ok: false, error: "Give the event a category." };

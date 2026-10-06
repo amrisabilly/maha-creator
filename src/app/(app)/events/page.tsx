@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getEvents, getEventTotals, getPricingStatus, getTiers, isDemo } from "@/lib/data";
-import { BRAND_LABEL } from "@/lib/types";
+import { brandLabel } from "@/lib/types";
 import { DemoBanner, PageHeader, date, idr, num } from "@/components/ui";
 import { TierPrices } from "@/components/tier-prices";
 import { NewEventPanel } from "@/components/new-event-panel";
@@ -57,7 +57,7 @@ export default async function EventsPage() {
                 <h2 className="font-medium">
                   {e.name}
                   <span className="text-muted font-normal text-xs">
-                    {" "}· {BRAND_LABEL[e.brand] ?? e.brand}
+                    {" "}· {brandLabel(e.brand)}
                     {e.city ? ` · ${e.city}` : ""} · {date(e.event_date)}
                     {evTiers.length ? ` · ${evTiers.length} tiers` : ""}
                   </span>

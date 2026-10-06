@@ -7,7 +7,7 @@ import type { AudienceSummary } from "@/lib/audience";
 import { estimateCost, needsTypedConfirmation } from "@/lib/cost";
 import { mergeFields } from "@/lib/message";
 import {
-  AGE_BANDS, BANDS, BAND_LABEL, BRAND_LABEL, SEGMENTS, SEGMENT_LABEL,
+  AGE_BANDS, BANDS, BAND_LABEL, brandLabel, SEGMENTS, SEGMENT_LABEL,
   type AgeBand, type Band, type EventRow, type Filters, type Person, type Segment, type Template,
 } from "@/lib/types";
 import { idr, num } from "@/components/ui";
@@ -126,13 +126,13 @@ export function Composer({
           <div className="grid sm:grid-cols-2 gap-4 text-xs">
             <Group label="Attended (category)">
               {brands.map((b) => (
-                <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.brands?.includes(b)} count={facets.brand(b)}
+                <Check key={b} label={brandLabel(b)} on={!!f.brands?.includes(b)} count={facets.brand(b)}
                   onChange={() => setF({ ...f, brands: toggle(f.brands, b) })} />
               ))}
             </Group>
             <Group label="Never attended (category)">
               {brands.map((b) => (
-                <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
+                <Check key={b} label={brandLabel(b)} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
                   onChange={() => setF({ ...f, excludeBrands: toggle(f.excludeBrands, b) })} />
               ))}
             </Group>

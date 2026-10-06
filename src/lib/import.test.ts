@@ -185,3 +185,14 @@ test("a phone shared by a different NIK attaches the purchase but changes nothin
     { needs_review: true },
   );
 });
+
+test("each ticket records its own holder, so companions on a group order aren't lost", () => {
+  // One order, two ticket rows: the buyer and a companion with their own number.
+  const p = planImport(file([
+    { orderId: "group", phoneRaw: "6288220047811", idNumber: null, idType: null },
+    { orderId: "group", phoneRaw: "6288220047899", idNumber: null, idType: null, fullName: "Sari" },
+  ]), SALT, NOW);
+  assert.equal(p.orders.length, 1);
+  assert.equal(p.people.length, 2);
+  assert.deepEqual(p.tickets.map((t) => t.holder_phone).sort(), ["+6288220047811", "+6288220047899"]);
+});

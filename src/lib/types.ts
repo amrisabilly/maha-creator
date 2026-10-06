@@ -114,3 +114,8 @@ export type Filters = {
   /** Only people who can be contacted on this channel (has a phone / an email). */
   reachable?: "wa" | "email" | null;
 };
+
+/** Display name for a category key; keys without a set label are title-cased ("get_real" → "Get Real"). */
+export function brandLabel(key: string): string {
+  return BRAND_LABEL[key] ?? key.split("_").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+}

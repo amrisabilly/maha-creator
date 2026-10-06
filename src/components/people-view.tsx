@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  AGE_BANDS, BANDS, BAND_LABEL, BRAND_LABEL, SEGMENTS, SEGMENT_LABEL,
+  AGE_BANDS, BANDS, BAND_LABEL, brandLabel, SEGMENTS, SEGMENT_LABEL,
   type AgeBand, type Band, type EventRow, type Filters, type Person, type Segment,
 } from "@/lib/types";
 import { ScoreCell, num } from "@/components/ui";
@@ -92,14 +92,14 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
 
         <Group label="Attended (category)">
           {brands.map((b) => (
-            <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.brands?.includes(b)} count={facets.brand(b)}
+            <Check key={b} label={brandLabel(b)} on={!!f.brands?.includes(b)} count={facets.brand(b)}
               onChange={() => setF({ ...f, brands: toggle(f.brands, b) })} />
           ))}
         </Group>
 
         <Group label="Never attended (category)">
           {brands.map((b) => (
-            <Check key={b} label={BRAND_LABEL[b] ?? b} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
+            <Check key={b} label={brandLabel(b)} on={!!f.excludeBrands?.includes(b)} count={facets.exBrand(b)}
               onChange={() => setF({ ...f, excludeBrands: toggle(f.excludeBrands, b) })} />
           ))}
         </Group>
@@ -231,7 +231,7 @@ export function PeopleView({ people, initial, events, scored, summary: initialSu
                       <Cell><span className="truncate">{p.regency_name ?? p.province_name ?? "—"}</span></Cell>
                       <Cell>
                         <span className="truncate block text-muted">
-                          {p.brands.map((b) => BRAND_LABEL[b] ?? b).join(", ") || "—"}
+                          {p.brands.map((b) => brandLabel(b)).join(", ") || "—"}
                         </span>
                       </Cell>
                       <Cell>

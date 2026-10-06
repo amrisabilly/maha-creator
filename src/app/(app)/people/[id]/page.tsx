@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPerson, getPricingStatus, isDemo } from "@/lib/data";
-import { BRAND_LABEL, SEGMENT_LABEL, SEGMENTS } from "@/lib/types";
+import { brandLabel, SEGMENT_LABEL, SEGMENTS } from "@/lib/types";
 import { DemoBanner, PageHeader, ScoreGauge, Table, Td, Th, date, idr, num } from "@/components/ui";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -140,7 +140,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
               {history.map((h) => (
                 <tr key={h.order.id}>
                   <Td>{h.event?.name ?? "—"}</Td>
-                  <Td>{h.event ? BRAND_LABEL[h.event.brand] ?? h.event.brand : "—"}</Td>
+                  <Td>{h.event ? brandLabel(h.event.brand) : "—"}</Td>
                   <Td>{h.tier?.display_name ?? "—"}</Td>
                   <Td right tnum>{h.quantity}</Td>
                   <Td right tnum>{idr(h.tier?.price_idr)}</Td>
