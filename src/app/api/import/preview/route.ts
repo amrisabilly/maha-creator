@@ -8,6 +8,8 @@ export async function POST(req: Request) {
     const { filename, parsed, plan } = await planFromRequest(req);
     return NextResponse.json({
       filename,
+      format: parsed.format,
+      eventName: parsed.eventName,
       headerRow: parsed.headerRow,
       preamble: parsed.preamble,
       stats: plan.stats,

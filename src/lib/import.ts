@@ -10,7 +10,10 @@ import { parseIndonesianDate } from "./artatix/date.ts";
 import { splitTierLabel, type ParsedFile } from "./artatix/parse.ts";
 
 export type PlannedPerson = {
-  phone_e164: string;
+  /** Identity within the plan: the phone for Artatix; the phone or else "email:…" for Yesplis. */
+  key?: string;
+  /** Artatix always has one; a Yesplis attendee may not, and is then matched by email. */
+  phone_e164: string | null;
   email: string | null;
   full_name: string;
   dob: string | null;
@@ -18,14 +21,17 @@ export type PlannedPerson = {
   province_code: string | null;
   regency_code: string | null;
   nik_hash: string | null;
-  demographics_source: "nik" | "undecodable";
+  /** "platform": birthday and gender typed by the attendee at checkout (Yesplis). */
+  demographics_source: "nik" | "undecodable" | "platform";
   /** Two different NIKs shared this phone — kept as one person, flagged for a human. */
   needs_review: boolean;
 };
 
 export type PlannedOrder = {
   artatix_order_id: string;
-  phone_e164: string;          // resolved to person_id at apply time
+  phone_e164: string | null;   // resolved to person_id at apply time
+  /** The buyer's person key, when it isn't simply the phone. */
+  buyer_key?: string;
   purchased_at: string;        // ISO
   channel: string | null;
   status: "aktif" | "batal";
@@ -38,10 +44,15 @@ export type PlannedTicket = {
   session_name: string | null;
   merch_size: string | null;
   /** The phone on this ticket's row: on a group order, often a companion's, not the buyer's. */
-  holder_phone: string;
+  holder_phone: string | null;
+  /** The holder's person key, when it isn't simply the phone. */
+  holder_key?: string;
+  /** When the ticket was scanned at the gate, if the export says. */
+  checked_in_at?: string | null;
 };
 
-export type PlannedTier = { raw_label: string; display_name: string };
+/** price_idr: set when the export carries prices (Yesplis); never overwrites one entered by hand. */
+export type PlannedTier = { raw_label: string; display_name: string; price_idr?: number | null };
 
 export type ImportStats = {
   rows_total: number;

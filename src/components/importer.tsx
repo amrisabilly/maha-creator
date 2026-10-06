@@ -2,16 +2,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { EventRow, EventSetup } from "@/lib/types";
-import { Spinner, num } from "@/components/ui";
+import { Spinner, idr, num } from "@/components/ui";
 import { EventForm } from "@/components/event-form";
 import { Toast } from "@/components/toast";
 
 type Preview = {
   filename: string;
+  /** Which ticketing platform the export came from — told apart by its columns. */
+  format: "artatix" | "yesplis";
+  eventName: string | null;
   headerRow: number;
   preamble: { sessionName: string | null; exportedAtRaw: string | null; channel: string | null; status: string | null };
   stats: { rows_total: number; rows_imported: number; rows_failed: number; nik_decoded: number; people_in_file: number };
-  tiers: { raw_label: string; display_name: string }[];
+  tiers: { raw_label: string; display_name: string; price_idr?: number | null }[];
   sessions: string[];
   errors: { row: number; reason: string }[];
   demographics_failures: { row: number; reason: string }[];
@@ -127,7 +130,11 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
           <section className="mt-6">
             <h2 className="text-xs text-muted mb-2">What the file says</h2>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 card p-4">
-              <Row k="Session">{preview.preamble.sessionName ?? "—"}</Row>
+              <Row k="Source">
+                {preview.format === "yesplis" ? "Yesplis attendee list" : "Artatix export"}
+                {preview.eventName ? <span className="text-muted"> · {preview.eventName}</span> : null}
+              </Row>
+              {preview.format === "artatix" ? <Row k="Session">{preview.preamble.sessionName ?? "—"}</Row> : null}
               <Row k="Exported">{preview.preamble.exportedAtRaw ?? "—"}</Row>
               <Row k="Transactions">{preview.preamble.channel ?? "—"}</Row>
               <Row k="Status filter">{preview.preamble.status ?? "—"}</Row>
@@ -138,9 +145,10 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
           <section className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-2">
             <Tile label="Rows" value={num(preview.stats.rows_total)} />
             <Tile label="Will import" value={num(preview.stats.rows_imported)} />
-            <Tile label="Buyers in file" value={num(preview.stats.people_in_file)} />
-            <Tile label="NIKs decoded"
-                  value={`${preview.stats.nik_decoded} / ${preview.stats.rows_total}`} />
+            <Tile label={preview.format === "yesplis" ? "People in file" : "Buyers in file"} value={num(preview.stats.people_in_file)} />
+            {preview.format === "yesplis"
+              ? <Tile label="Tiers priced" value={`${preview.tiers.filter((t) => t.price_idr != null).length} / ${preview.tiers.length}`} />
+              : <Tile label="NIKs decoded" value={`${preview.stats.nik_decoded} / ${preview.stats.rows_total}`} />}
           </section>
 
           <section className="mt-4">
@@ -152,15 +160,24 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
               {preview.tiers.map((t) => (
                 <li key={t.raw_label} className="px-3 py-1.5 flex justify-between gap-4">
                   <span className="text-muted">{t.raw_label}</span>
-                  <span>{t.display_name}</span>
+                  <span>
+                    {t.display_name}
+                    {t.price_idr != null ? <span className="tnum text-signal"> · {idr(t.price_idr)}</span> : null}
+                  </span>
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted mt-1">
-              Prices are not in the export. Set them on the{" "}
-              <Link href="/events" className="underline">events</Link> screen — buying power stays
-              disabled until every tier has one.
-            </p>
+            {preview.format === "yesplis" ? (
+              <p className="text-xs text-muted mt-1">
+                Prices come from the file and are set on import. A price already entered for a tier is kept.
+              </p>
+            ) : (
+              <p className="text-xs text-muted mt-1">
+                Prices are not in the export. Set them on the{" "}
+                <Link href="/events" className="underline">events</Link> screen — buying power stays
+                disabled until every tier has one.
+              </p>
+            )}
           </section>
 
           {preview.demographics_failures.length ? (

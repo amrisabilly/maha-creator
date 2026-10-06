@@ -46,7 +46,8 @@ export function DataHealthPanel({ health: h }: { health: DataHealth }) {
   if (h.noDemographics) {
     issues.push({ level: "info",
       text: <>{num(h.noDemographics)} people ({Math.round((h.noDemographics / Math.max(h.people, 1)) * 100)}%) have no age or
-        gender: they gave a passport or driving licence instead of a KTP. Age and gender charts describe everyone else.</> });
+        gender: no KTP on an Artatix order, no birthday given on Yesplis, or details that couldn&apos;t be trusted.
+        Age and gender charts describe everyone else.</> });
   }
 
   const blocking = issues.filter((i) => i.level !== "info").length;
