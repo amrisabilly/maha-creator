@@ -5,6 +5,8 @@ import { hasDatabase } from "./supabase/config.ts";
 import { filterPeople } from "./filter.ts";
 import { latestTierByPerson } from "./campaign.ts";
 import { summarizeAudience, type AudienceSummary } from "./audience.ts";
+import { getEventAudience } from "./event-audience.ts";
+import { readPages } from "./read-pages.ts";
 import { analyzeEvent, type EventAnalysis } from "./event-analysis.ts";
 import { analyzeSeries } from "./series-analysis.ts";
 import { BRAND_LABEL, brandLabel, type EventRow, type EventSetup, type Filters, type OrderRow, type Person, type Template, type TicketRow, type TierRow } from "./types.ts";
@@ -15,16 +17,6 @@ type Fixtures = { events: EventRow[]; tiers: TierRow[]; people: Person[];
 const demo = fixtures as unknown as Fixtures;
 type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>;
 
-async function readPages<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>) {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await query(from, from + 999);
-    if (error) throw error;
-    const rows = (data ?? []) as T[];
-    out.push(...rows);
-    if (rows.length < 1000) return out;
-  }
-}
 
 export async function selectAll<T>(db: Db, table: string, orderBy: string): Promise<T[]> {
   return readPages<T>((from,to) => db.from(table).select("*").order(orderBy).range(from,to));
@@ -138,16 +130,17 @@ export async function getPricingStatus() {
 /** One event with everything its analysis page needs, or null if it doesn't exist. */
 export async function getEventAnalysis(id: string): Promise<{ event: EventRow; analysis: EventAnalysis } | null> {
   const db = await createClient();
-  const [events, buyers] = await Promise.all([getEvents(), getPeople({ events: [id] })]);
+  const events = await getEvents();
   const event = events.find((e) => e.id === id);
   if (!event) return null;
   if (!db) {
+    const buyers = filterPeople(demoPeople(), { events: [id] });
     const orders = demo.orders.filter((o) => o.event_id === id);
     const ids = new Set(orders.map((o) => o.id));
     return { event, analysis: analyzeEvent({ event, events, orders, buyers, sessions: [],
       tickets: demo.tickets.filter((t) => ids.has(t.order_id)), tiers: demo.tiers.filter((t) => t.event_id === id) }) };
   }
-  const [orders, tickets, tiers, sessions] = await Promise.all([
+  const [orders, tickets, tiers, sessions, buyers] = await Promise.all([
     readPages<OrderRow>((from,to)=>db.from("orders")
       .select("id,artatix_order_id,person_id,event_id,purchased_at,channel,status").eq("event_id",id).order("id").range(from,to)),
     readPages<TicketRow>((from,to)=>db.from("tickets")
@@ -155,6 +148,7 @@ export async function getEventAnalysis(id: string): Promise<{ event: EventRow; a
       .eq("orders.event_id",id).order("ticket_code").range(from,to)),
     readPages<TierRow>((from,to)=>db.from("ticket_tiers").select("*").eq("event_id",id).order("id").range(from,to)),
     readPages<{ id: string; name: string }>((from,to)=>db.from("event_sessions").select("id,name").eq("event_id",id).order("id").range(from,to)),
+    getEventAudience(db, id),
   ]);
   return { event, analysis: analyzeEvent({ event, events, orders, tickets, tiers, sessions, buyers }) };
 }

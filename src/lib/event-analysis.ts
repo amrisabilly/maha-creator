@@ -1,6 +1,7 @@
 // One event, analysed from its own orders and buyers. Pure, so the demo
 // fixtures and the database produce the same figures.
-import { AGE_BANDS, type AgeBand, type EventRow, type OrderRow, type Person, type TicketRow, type TierRow } from "./types.ts";
+import type { EventAudiencePerson } from "./event-audience.ts";
+import { AGE_BANDS, type AgeBand, type EventRow, type OrderRow, type TicketRow, type TierRow } from "./types.ts";
 
 export type EventAnalysisInput = {
   event: EventRow;
@@ -12,7 +13,7 @@ export type EventAnalysisInput = {
   tiers: TierRow[];
   sessions: { id: string; name: string }[];
   /** This event's audience: people with an active order, plus companions holding one of its tickets. */
-  buyers: Person[];
+  buyers: EventAudiencePerson[];
 };
 
 /** How far ahead of the event a ticket was bought. Ordered earliest first. */
