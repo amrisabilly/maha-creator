@@ -4,14 +4,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/actions";
 import {
-  CalendarIcon, HomeIcon, LogoutIcon, MenuIcon, PeopleIcon, SendIcon, SettingsIcon, ThemeIcon, UploadIcon,
+  CalendarIcon, HomeIcon, LogoutIcon, MenuIcon, PeopleIcon, SendIcon, SettingsIcon, ThemeIcon, ImportIcon,
 } from "@/components/icons";
 
 const LINKS = [
   ["/", "Dashboard", HomeIcon],
   ["/people", "People", PeopleIcon],
   ["/events", "Events", CalendarIcon],
-  ["/import", "Import", UploadIcon],
+  ["/import", "Import", ImportIcon],
   ["/campaigns", "Campaigns", SendIcon],
   ["/settings", "Settings", SettingsIcon],
 ] as const;

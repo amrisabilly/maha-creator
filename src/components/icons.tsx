@@ -22,8 +22,13 @@ export const CalendarIcon = (p: IconProps) => (
   <Svg {...p}><rect x="4" y="5.5" width="16" height="14.5" rx="3" /><path d="M8 3.5v4M16 3.5v4M4 10h16" />
     <path d="M8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 16.5h.01M12 16.5h.01" /></Svg>
 );
-export const UploadIcon = (p: IconProps) => (
-  <Svg {...p}><path d="M12 15V4.5M7.5 9 12 4.5 16.5 9" /><path d="M4.5 14.5V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5" /></Svg>
+/** Import: a spreadsheet page with an arrow coming into it. */
+export const ImportIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z" />
+    <path d="M14 3.5v5h5" />
+    <path d="M12 11v6.5M9.25 14.75 12 17.5l2.75-2.75" />
+  </Svg>
 );
 export const SendIcon = (p: IconProps) => (
   <Svg {...p}><path d="M20.5 3.5 10 14" /><path d="m20.5 3.5-6.5 17-4-6.5-6.5-4z" /></Svg>
