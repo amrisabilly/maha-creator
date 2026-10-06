@@ -4,9 +4,12 @@ import type { EventRow } from "./types.ts";
 
 export type EventInput = {
   brand: string; name: string; event_date: string; end_date: string; city: string; edition: string;
+  /** When tickets were on sale — separate from the days the event takes place. */
+  sales_start?: string; sales_end?: string;
 };
 export type EventValue = {
   brand: string; name: string; event_date: string; end_date: string | null; city: string; edition: string;
+  sales_start: string | null; sales_end: string | null;
 };
 export type EventErrors = Partial<Record<keyof EventInput, string>>;
 
@@ -74,9 +77,20 @@ export function validateEvent(input: EventInput, others: EventRow[], today = new
     else if (!errors.event_date && start) {
       const days = (Date.parse(end) - Date.parse(start)) / DAY;
       if (days < 0) errors.end_date = "The last day can't be before the first.";
-      else if (days >= MAX_EVENT_DAYS) errors.end_date = `That's ${days + 1} days — check the month or year.`;
+      else if (days >= MAX_EVENT_DAYS) {
+        errors.end_date = `That's ${days + 1} days. These are the days the event takes place — ` +
+          "put the ticket sales period under Ticket sales below.";
+      }
     }
   }
+
+  const salesStart = (input.sales_start ?? "").trim();
+  const salesEnd = (input.sales_end ?? "").trim();
+  const lastDay = end && validDate(end) ? end : start;
+  if (salesStart && !validDate(salesStart)) errors.sales_start = "That isn't a real date.";
+  else if (salesStart && validDate(lastDay) && salesStart > lastDay) errors.sales_start = "Sales can't open after the event has ended.";
+  if (salesEnd && !validDate(salesEnd)) errors.sales_end = "That isn't a real date.";
+  else if (salesEnd && salesStart && validDate(salesStart) && salesEnd < salesStart) errors.sales_end = "Sales can't close before they open.";
 
   if (!city) errors.city = "Give the city — it's needed to compare events by location.";
 
@@ -86,6 +100,8 @@ export function validateEvent(input: EventInput, others: EventRow[], today = new
     end_date: end && end !== start ? end : null,
     city,
     edition: squash(input.edition) || start.slice(0, 4),
+    sales_start: salesStart || null,
+    sales_end: salesEnd || null,
   } };
 }
 

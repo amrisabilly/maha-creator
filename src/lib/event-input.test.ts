@@ -14,7 +14,7 @@ test("a complete event is accepted and normalized", () => {
   const r = validateEvent(input({ name: "  COS   26 ", city: " yogyakarta ", end_date: "2026-10-31" }), saved, TODAY);
   assert.deepEqual(r, { ok: true, value: {
     brand: "carnaval_of_screams", name: "COS 26", event_date: "2026-10-30", end_date: "2026-10-31",
-    city: "Yogyakarta", edition: "2026",
+    city: "Yogyakarta", edition: "2026", sales_start: null, sales_end: null,
   } });
 });
 
@@ -39,7 +39,7 @@ test("dates must be real, in a plausible year, and end on or after the start", (
   assert.match(err({ event_date: "2026-02-30" })!.event_date!, /real date/);
   assert.match(err({ event_date: "2062-10-30" })!.event_date!, /year/);
   assert.match(err({ end_date: "2026-10-29" })!.end_date!, /before the first/);
-  assert.match(err({ end_date: "2026-11-30" })!.end_date!, /32 days/);
+  assert.match(err({ end_date: "2026-11-30" })!.end_date!, /32 days.*Ticket sales/);
   assert.equal(err({ end_date: "2026-11-01" }), null);
 });
 
@@ -57,4 +57,17 @@ test("date ranges read naturally", () => {
   assert.equal(eventDateRange("2025-10-31"), "Fri 31 Oct 2025");
   assert.equal(eventDateRange("2025-10-31", "2025-11-01"), "Fri 31 Oct – Sat 1 Nov 2025");
   assert.equal(eventDateRange("2025-12-31", "2026-01-01"), "Wed 31 Dec 2025 – Thu 1 Jan 2026");
+});
+
+test("a ticket sales period is separate from the event's days, and must make sense", () => {
+  // The screenshot case: three months of sales entered as the event's dates.
+  const r = validateEvent(input({ event_date: "2025-10-31", end_date: "2025-11-01", sales_start: "2025-08-01", sales_end: "2025-10-31" }), saved, TODAY);
+  assert.equal(r.ok, true);
+  if (r.ok) assert.deepEqual([r.value.sales_start, r.value.sales_end], ["2025-08-01", "2025-10-31"]);
+  const err = (over: Partial<EventInput>) => {
+    const x = validateEvent(input(over), saved, TODAY);
+    return x.ok ? null : x.errors;
+  };
+  assert.match(err({ sales_start: "2026-11-05" })!.sales_start!, /after the event/);
+  assert.match(err({ sales_start: "2026-09-01", sales_end: "2026-08-01" })!.sales_end!, /before they open/);
 });

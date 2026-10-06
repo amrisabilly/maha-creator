@@ -60,6 +60,7 @@ function eventInput(form: FormData): EventInput {
     brand: get("brand_label").trim() || get("brand"),
     name: get("name"), event_date: get("event_date"), end_date: get("end_date"),
     city: get("city_new").trim() || get("city"), edition: get("edition"),
+    sales_start: get("sales_start"), sales_end: get("sales_end"),
   };
 }
 
@@ -72,7 +73,7 @@ async function saveEvent(id: string | null, form: FormData): Promise<EventSaveRe
   const db = await createClient();
   if (!db) return { ok: false, error: NO_DB };
   const input = eventInput(form);
-  const others = await db.from("events").select("id,brand,name,edition,event_date,end_date,city");
+  const others = await db.from("events").select("id,brand,name,edition,event_date,end_date,city,sales_start,sales_end");
   if (others.error) return { ok: false, error: friendlyDbError(others.error).message };
   const checked = validateEvent(input, (others.data as EventRow[]).filter((e) => e.id !== id));
   if (!checked.ok) return { ok: false, error: "Fix the highlighted fields.", fields: checked.errors };
@@ -87,7 +88,8 @@ async function saveEvent(id: string | null, form: FormData): Promise<EventSaveRe
   const city = await db.from("event_cities").upsert({ name: v.city }, { onConflict: "name", ignoreDuplicates: true });
   if (city.error && city.error.code !== "23505") return { ok: false, error: friendlyDbError(city.error).message };
 
-  const row = { brand: v.brand, name: v.name, edition: v.edition, event_date: v.event_date, end_date: v.end_date, city: v.city };
+  const row = { brand: v.brand, name: v.name, edition: v.edition, event_date: v.event_date, end_date: v.end_date,
+    city: v.city, sales_start: v.sales_start, sales_end: v.sales_end };
   const saved = id
     ? await db.from("events").update(row).eq("id", id).select("*").single()
     : await db.from("events").insert(row).select("*").single();
