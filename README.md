@@ -46,6 +46,14 @@ For a fresh environment:
    must approve them by assigning `viewer`, `operator`, or `admin` in `profiles`.
    Bootstrap the first admin through a trusted database administrator.
 
+For the full Indonesian walkthrough, including the first-admin bootstrap,
+inviting users, approving roles, and login troubleshooting, see
+[Panduan setup login dan akses](docs/auth-setup.md).
+
+For the day-to-day operating procedures for dashboard, events, imports,
+audiences, campaigns, settings, and troubleshooting, see
+[Buku panduan penggunaan](docs/panduan-penggunaan.md).
+
 With a database configured the demo fixtures are no longer used, and every
 page requires sign-in (`src/proxy.ts` — Next 16's name for middleware).
 
