@@ -61,26 +61,29 @@ page requires sign-in (`src/proxy.ts` — Next 16's name for middleware).
 
 ## Campaign worker
 
-`GET /api/cron/campaigns` runs one bounded worker pass (up to five recipients),
-just like `npm run campaigns:worker -- --once`. It requires an exact
+`GET /api/cron/campaigns` drains queued campaign recipients for up to 40 seconds,
+in batches of up to five. It requires an exact
 `Authorization: Bearer <CRON_SECRET>` header; browser sessions are not used.
 The service-role client is created only inside the server-only route after auth.
 
-Set these **server-side** Vercel environment variables, then redeploy:
+No Vercel Cron schedule is configured by default. To enable automatic processing,
+add a schedule compatible with your Vercel plan to `vercel.json`, and set
+`CAMPAIGN_WORKER_ENABLED=true` only when credentials and operator-only test setup
+are ready. Otherwise keep it `false`; the route will not claim queued recipients.
+
+When enabling the worker, set these **server-side** Vercel environment variables,
+then redeploy:
 
 - `CRON_SECRET`: a random secret of at least 32 characters. Vercel supplies the bearer header.
 - `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: never give the service key a `NEXT_PUBLIC_` prefix.
 - The selected channel's provider credentials from `.env.example`.
-- `CAMPAIGN_WORKER_ENABLED=true` only when credentials and operator-only test setup are ready. It defaults to disabled and does not claim rows while off. This flag gates Cron only; the CLI and staff **Continue sending** action remain separate delivery paths.
 
-`vercel.json` initially schedules one pass daily at 00:00 UTC (07:00 Jakarta),
-compatible with Hobby. Hobby may invoke within that hour. This processes **at
-most five recipients per day** and is not a useful bulk campaign cadence. On
-Pro/Enterprise, change the schedule to `* * * * *` for at most five per minute.
-Cron schedules run on production deployments. See [Vercel's Cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing)
+The enable flag gates Cron only; the CLI and staff **Continue sending** action
+remain separate delivery paths. Cron schedules run on production deployments.
+See [Vercel's Cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing)
 and [Cron authentication](https://vercel.com/docs/cron-jobs/manage-cron-jobs).
 
-The route has a 60-second execution limit, below the two-minute database lease.
+The route has a 120-second execution limit, below the two-minute database lease.
 Overlapping calls use the existing row locks and lease tokens. Each result is
 saved before proceeding; a database failure stops the pass and returns a generic
 500. Interrupted/expired leases and ambiguous provider outcomes become `unknown`
