@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { EventRow, EventSetup } from "@/lib/types";
 import { Spinner, idr, num } from "@/components/ui";
 import { EventForm } from "@/components/event-form";
+import { GoogleDrivePicker } from "@/components/google-drive-picker";
 import { Toast } from "@/components/toast";
 
 type Preview = {
@@ -29,6 +30,7 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
   const [eventId, setEventId] = useState("");
   const [creatingEvent, setCreatingEvent] = useState(false);
   const [busy, setBusy] = useState<"preview" | "commit" | null>(null);
+  const [driveBusy, setDriveBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ newPeople: number; matchedPeople: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,17 +40,22 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
     setFile(f); setPreview(null); setDone(null); setError(null);
     if (!f) return;
     setBusy("preview");
-    const body = new FormData();
-    body.set("file", f);
-    const res = await fetch("/api/import/preview", { method: "POST", body });
-    const json = await res.json();
-    setBusy(null);
-    if (!res.ok) setError(json.error);
-    else setPreview(json);
+    try {
+      const body = new FormData();
+      body.set("file", f);
+      const res = await fetch("/api/import/preview", { method: "POST", body });
+      const json = await res.json();
+      if (!res.ok) setError(json.error);
+      else setPreview(json);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not read the file.");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function commit() {
-    if (!file || !eventId) return;
+    if (!file || !eventId || busy || driveBusy) return;
     setBusy("commit"); setError(null);
     const body = new FormData();
     body.set("file", file);
@@ -104,17 +111,23 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
 
       <label
         className={`card border border-dashed border-line p-8 text-center block ${
-          busy ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:border-signal"
+          busy || driveBusy ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:border-signal"
         }`}
-        onDragOver={(e) => { if (!busy) e.preventDefault(); }}
-        onDrop={(e) => { e.preventDefault(); if (!busy) choose(e.dataTransfer.files[0] ?? null); }}
+        onDragOver={(e) => { if (!busy && !driveBusy) e.preventDefault(); }}
+        onDrop={(e) => { e.preventDefault(); if (!busy && !driveBusy) void choose(e.dataTransfer.files[0] ?? null); }}
       >
-        <input type="file" accept=".xlsx" className="hidden" disabled={!!busy}
-               onChange={(e) => choose(e.target.files?.[0] ?? null)} />
+        <input type="file" accept=".xlsx" className="hidden" disabled={!!busy || driveBusy}
+               onChange={(e) => void choose(e.target.files?.[0] ?? null)} />
         <span className="text-muted">
           {file ? file.name : "Drop an Artatix .xlsx export here, or click to choose"}
         </span>
       </label>
+
+      <GoogleDrivePicker
+        disabled={!!busy || driveBusy}
+        onFileSelected={choose}
+        onBusyChange={setDriveBusy}
+      />
 
       {busy ? (
         <p className="flex items-center gap-2 text-muted mt-4">
@@ -235,7 +248,7 @@ export function Importer({ events: initialEvents, setup }: { events: EventRow[];
             ) : null}
             <button
               type="button"
-              disabled={!eventId || !!busy}
+              disabled={!eventId || !!busy || driveBusy}
               onClick={commit}
               className="inline-flex items-center gap-2 rounded-full bg-ink text-paper px-4 py-2 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
             >

@@ -162,11 +162,45 @@ Sebelum import:
 Data NIK digunakan untuk menghasilkan informasi demografi dan deduplikasi.
 NIK mentah tidak disimpan oleh aplikasi.
 
+### Menghubungkan Google Drive (setup admin)
+
+Admin perlu mengonfigurasi Google Cloud satu kali sebelum tombol **Pilih file
+dari Google Drive** tersedia:
+
+1. Buat atau pilih project di Google Cloud, lalu aktifkan **Google Drive API**
+   dan **Google Picker API**.
+2. Buat OAuth client bertipe **Web application**. Tambahkan origin aplikasi
+   (misalnya `http://localhost:3000` dan domain production) ke **Authorized
+   JavaScript origins**.
+3. Buat API key. Jika dibatasi berdasarkan website, tambahkan domain aplikasi
+   dan `https://docs.google.com/*`. Batasi API key ke **Google Picker API**
+   serta **Google Drive API**.
+4. Ambil project number Google Cloud dan isi variabel berikut di `.env.local`
+   atau environment deployment:
+
+   ```dotenv
+   NEXT_PUBLIC_GOOGLE_API_KEY=<api-key>
+   NEXT_PUBLIC_GOOGLE_CLIENT_ID=<oauth-web-client-id>
+   NEXT_PUBLIC_GOOGLE_PROJECT_NUMBER=<google-cloud-project-number>
+   ```
+
+5. Untuk OAuth consent screen berstatus **Testing**, tambahkan akun operator
+   sebagai test user. Restart server lokal atau redeploy setelah mengubah
+   environment.
+
+API key, client ID, dan project number digunakan di browser. Batasi API key
+berdasarkan origin; jangan menaruh client secret di aplikasi. Pengguna login
+ke Google dan memilih file `.xlsx` atau Google Sheets yang memang bisa mereka
+akses. Aplikasi hanya meminta izin `drive.file` untuk file yang dipilih.
+File terpilih diunduh di browser lalu dikirim ke endpoint preview/commit yang
+sama dengan upload lokal; token Google tidak dikirim ke server.
+
 ### Preview file
 
 1. Buka menu **Import**.
 2. Pilih event tujuan pada **Import into**.
-3. Klik area upload atau tarik file `.xlsx` ke area tersebut.
+3. Klik **Pilih file dari Google Drive** untuk memilih file Drive, atau klik
+   area upload/tarik file `.xlsx` dari perangkat.
 4. Tunggu proses pembacaan file.
 5. Periksa preview:
    - Sumber file.

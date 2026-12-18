@@ -15,26 +15,42 @@ export function LoginForm() {
   async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
     const db = createClient();
-    if (!db) return;
+    if (!db) {
+      setError("Authentication is not configured.");
+      return;
+    }
     setBusy(true); setError(null);
-    const { error } = await db.auth.signInWithPassword({ email, password });
-    setBusy(false);
-    if (error) setError(error.message);
-    else router.push("/");
+    try {
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) setError(error.message);
+      else router.push("/");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to sign in. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submitLink(e: React.FormEvent) {
     e.preventDefault();
     const db = createClient();
-    if (!db) return;
+    if (!db) {
+      setError("Authentication is not configured.");
+      return;
+    }
     setBusy(true); setError(null);
-    const { error } = await db.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/auth/callback` },
-    });
-    setBusy(false);
-    if (error) setError(error.message);
-    else setSent(true);
+    try {
+      const { error } = await db.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/auth/callback` },
+      });
+      if (error) setError(error.message);
+      else setSent(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to send a sign-in link. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (sent) {
